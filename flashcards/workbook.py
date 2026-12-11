@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import dataclasses
 import os
+import threading
 from dataclasses import dataclass, field
 from datetime import datetime
 
@@ -89,6 +90,9 @@ class WorkbookData:
 # a write-back or a hand edit in Excel is picked up on the next call. Safe to share:
 # Card is frozen and no caller mutates WorkbookData (grep `.cards` before changing that).
 _cache: dict[str, tuple[tuple[int, int], WorkbookData]] = {}
+# The launcher warms the cache in a thread while the first request may arrive;
+# the lock makes that request wait for the warm-up instead of parsing a second time.
+_lock = threading.Lock()
 
 
 def load_cards(path: str) -> WorkbookData:
@@ -100,12 +104,13 @@ def load_cards(path: str) -> WorkbookData:
         raise WorkbookError(f"File not found: {path}")
     st = os.stat(path)
     key = (st.st_mtime_ns, st.st_size)
-    hit = _cache.get(path)
-    if hit and hit[0] == key:
-        return hit[1]
-    data = _parse(path)
-    _cache[path] = (key, data)
-    return data
+    with _lock:
+        hit = _cache.get(path)
+        if hit and hit[0] == key:
+            return hit[1]
+        data = _parse(path)
+        _cache[path] = (key, data)
+        return data
 
 
 def _parse(path: str) -> WorkbookData:
@@ -154,6 +159,10 @@ def _parse(path: str) -> WorkbookData:
             # openpyxl is 1-based; row 1 is the header, data starts at row 2.
             for offset, values in enumerate(rows, start=2):
                 values = list(values)
+                # Sheets carry ~1000 padding rows; parse_row returns None for a row
+                # without a term anyway, so skip them before building the dicts.
+                if values[0] is None:
+                    continue
                 card = parse_row(
                     name, header, values[:CONFIDENCE_COL_INDEX], offset, languages
                 )

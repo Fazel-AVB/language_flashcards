@@ -122,6 +122,21 @@ def main(port: int = DEFAULT_PORT, open_browser: bool = True) -> None:
 
     threading.Thread(target=watchdog, name="idle-watchdog", daemon=True).start()
 
+    def warm() -> None:
+        # Parse the workbook now so the page's first /api/overview hits the cache
+        # (workbook.load_cards); errors resurface, with their message, on that call.
+        try:
+            from .. import config
+            from ..workbook import load_cards
+
+            ref = config.get_reference_path()
+            if ref:
+                load_cards(ref)
+        except Exception:  # noqa: BLE001 - only a warm-up
+            pass
+
+    threading.Thread(target=warm, name="warm-workbook", daemon=True).start()
+
     url = f"http://127.0.0.1:{port}/"
     print(f"Flashcards running at {url}  (Ctrl+C or the Quit button to stop)")
     print(f"Settings and backups: {paths.home()}")
