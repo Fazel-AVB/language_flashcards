@@ -126,7 +126,9 @@ def main(port: int = DEFAULT_PORT, open_browser: bool = True) -> None:
     print(f"Flashcards running at {url}  (Ctrl+C or the Quit button to stop)")
     print(f"Settings and backups: {paths.home()}")
     if open_browser:
-        threading.Timer(0.5, webbrowser.open, args=(url,)).start()
+        # No delay: the socket is already bound and listening (make_server above), so
+        # the browser's first request queues until serve_forever starts.
+        threading.Thread(target=webbrowser.open, args=(url,), daemon=True).start()
     try:
         server.serve_forever()
     except KeyboardInterrupt:

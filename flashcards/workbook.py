@@ -84,7 +84,31 @@ class WorkbookData:
         return out
 
 
+# One parsed workbook per file version. Every page action (overview, scope, start,
+# lookup) re-read the whole file; the key changes whenever the file is saved, so
+# a write-back or a hand edit in Excel is picked up on the next call. Safe to share:
+# Card is frozen and no caller mutates WorkbookData (grep `.cards` before changing that).
+_cache: dict[str, tuple[tuple[int, int], WorkbookData]] = {}
+
+
 def load_cards(path: str) -> WorkbookData:
+    """Parse every topic sheet into Cards (cached per file version, see _cache).
+
+    Raises WorkbookError with a user-facing message on anything unreadable.
+    """
+    if not os.path.isfile(path):
+        raise WorkbookError(f"File not found: {path}")
+    st = os.stat(path)
+    key = (st.st_mtime_ns, st.st_size)
+    hit = _cache.get(path)
+    if hit and hit[0] == key:
+        return hit[1]
+    data = _parse(path)
+    _cache[path] = (key, data)
+    return data
+
+
+def _parse(path: str) -> WorkbookData:
     """Parse every topic sheet into Cards.
 
     Raises WorkbookError with a user-facing message on anything unreadable so the
