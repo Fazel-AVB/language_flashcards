@@ -328,29 +328,23 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val add = _state.value.add
         val query = add.query.trim()
         if (query.isEmpty() || add.looking) return
-        // Nothing leaves the phone before the user has said yes once.
-        when (add.online) {
-            null -> return editAdd { it.copy(askOnline = true) }
-            false -> return editAdd { a ->
-                a.copy(looked = true, suggestions = emptyList(), picked = 0, fields = WordFields(term = Dictionary.headword(query, lw.data.languages.term)),
-                    existsIn = lw.data.cards.filter { it.term.lowercase() == Dictionary.headword(query, lw.data.languages.term).lowercase() }
-                        .map { it.topic }.distinct().sorted(),
-                    note = "Online lookup is off: fill in the fields yourself, or open the word in a dictionary app.")
-            }
-            true -> Unit
-        }
+        // Ask once before the first lookup; DictionaryClient refuses to connect without a yes.
+        val allowed = add.online ?: return editAdd { it.copy(askOnline = true) }
+        val head = Dictionary.headword(query, lw.data.languages.term)
+        val existsIn = lw.data.cards.filter { it.term.lowercase() == head.lowercase() }.map { it.topic }.distinct().sorted()
         editAdd { it.copy(looking = true) }
         viewModelScope.launch {
-            val result = withContext(Dispatchers.IO) { runCatching { dictionary.lookup(query, lw.data.languages) } }
-            val head = Dictionary.headword(query, lw.data.languages.term).lowercase()
-            val existsIn = lw.data.cards.filter { it.term.lowercase() == head }.map { it.topic }.distinct().sorted()
+            val result = withContext(Dispatchers.IO) { runCatching { dictionary.lookup(query, lw.data.languages, allowed) } }
             editAdd { a ->
                 val found = result.getOrDefault(emptyList())
                 a.copy(
                     looking = false, looked = true, suggestions = found, picked = 0, existsIn = existsIn,
-                    fields = found.firstOrNull()?.let(WordFields::from) ?: WordFields(term = Dictionary.headword(query, lw.data.languages.term)),
-                    note = result.exceptionOrNull()?.let(::describe)
-                        ?: if (found.isEmpty()) "Not in the dictionary. You can still save it with what you know." else null,
+                    fields = found.firstOrNull()?.let(WordFields::from) ?: WordFields(term = head),
+                    note = when {
+                        !allowed -> "Online lookup is off: fill in the fields yourself, or open the word in a dictionary app."
+                        else -> result.exceptionOrNull()?.let(::describe)
+                            ?: if (found.isEmpty()) "Not in the dictionary. You can still save it with what you know." else null
+                    },
                 )
             }
         }
