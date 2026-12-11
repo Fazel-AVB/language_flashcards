@@ -18,17 +18,18 @@ from __future__ import annotations
 import csv
 import os
 import random
+import re
 import subprocess
 import sys
 import threading
 from collections.abc import Callable
-from datetime import datetime, timezone, tzinfo
+from datetime import date, datetime, timezone, tzinfo
 
-from . import config, exercises, paths, srs
+from . import config, dictionary, exercises, paths, srs
 from .models import CONFIDENCE_MAX, CONFIDENCE_MIN, Card, format_confidence, is_rtl, language_code
 from .session import DIRECTIONS, EXERCISES, MODES, ORDERS, ReviewSession, build_deck
 from .workbook import WorkbookData, WorkbookError, load_cards
-from .writeback import WritebackError, WriteResult, apply_updates
+from .writeback import WritebackError, WriteResult, append_row, apply_updates
 
 GRADE_LABELS = {
     1: "needs work",
@@ -38,6 +39,9 @@ GRADE_LABELS = {
     5: "mastered",
 }
 MAX_SESSION_SIZE = 500
+# Form field -> workbook column (README, "What the workbook needs").
+WORD_COLUMNS = {"term": "A", "meaning": "B", "word_type": "C", "article": "D", "forms": "E",
+                "pronunciation": "F", "example": "G", "example_native": "H", "synonyms": "I", "notes": "J"}
 
 
 class UserError(ValueError):
@@ -127,6 +131,59 @@ class Service:
                 raise UserError(str(exc)) from exc
             self._saved = None
         return self.overview()
+
+    # ------------------------------------------------------------------ #
+    # Adding words
+    # ------------------------------------------------------------------ #
+
+    def lookup(self, word: str) -> dict:
+        """Dictionary suggestions for a word, and the topics that already have it."""
+        data = self._load_reference()
+        term = re.sub(r"^(der|die|das)\s+", "", word.strip(), flags=re.IGNORECASE).casefold()
+        out: dict = {"suggestions": [], "note": None,
+                     "exists_in": sorted({c.topic for c in data.cards if c.term.casefold() == term})}
+        if language_code(data.languages.term) != "de":
+            out["note"] = "The offline dictionary is German only. Fill in the fields yourself."
+        elif not paths.dictionary_path().is_file():
+            out["note"] = "No dictionary yet: run `flashcards dictionary` once, while online."
+        else:
+            out["suggestions"] = dictionary.lookup(word, paths.dictionary_path())
+            if not out["suggestions"]:
+                out["note"] = "Not in the dictionary. You can still save it with what you know."
+        return out
+
+    def add_word(self, params: dict) -> dict:
+        """Append a word to a topic sheet (after a backup)."""
+        # Control characters would make the sheet XML unreadable for Excel.
+        values = {k: re.sub(r"[\x00-\x1f\ufffe\uffff]+", " ", str(params.get(k) or "")).strip()
+                  for k in WORD_COLUMNS}
+        if not values["term"] or not values["meaning"]:
+            raise UserError("A word needs at least the word and its meaning.")
+        with self._lock:
+            # Writing changes the file, and the session's own save would then be refused.
+            if self._session is not None:
+                raise UserError("Save or discard the current session before adding words.")
+            data = self._load_reference()
+            sheet = params.get("topic")
+            if sheet not in data.topics:
+                raise UserError("Pick a topic.")
+            for c in data.cards:
+                if (c.term.casefold(), c.article_aux or "—") == (values["term"].casefold(), values["article"] or "—"):
+                    raise UserError(f"“{values['term']}” is already in {c.topic}.")
+            if not all(values[k] for k in ("word_type", "example", "example_native", "synonyms")):
+                values["notes"] = "; ".join(filter(None, [values["notes"], "to complete"]))
+            cells: dict = {col: values[key] for key, col in WORD_COLUMNS.items()}
+            # K as an Excel date number, like the rows typed in Excel.
+            cells["K"] = (self._now().astimezone(self._tz).date() - date(1899, 12, 30)).days
+            try:
+                result, row = append_row(data.path, sheet, cells, original_mtime=data.mtime,
+                                         backup_dir=str(paths.backup_dir()))
+            except WritebackError as exc:
+                raise UserError(str(exc)) from exc
+            except PermissionError as exc:
+                raise UserError("The workbook is open in another program (Excel?). "
+                                "Close it there and try again.") from exc
+        return {"sheet": sheet, "row": row, "backup": result.backup_path}
 
     # ------------------------------------------------------------------ #
     # Building a deck

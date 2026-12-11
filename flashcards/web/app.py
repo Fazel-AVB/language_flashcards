@@ -116,6 +116,14 @@ def create_app(
     def browse_():
         return jsonify(path=browse())
 
+    @app.get("/api/lookup")
+    def lookup():
+        return jsonify(service.lookup(request.args.get("word", "")))
+
+    @app.post("/api/words")
+    def add_word():
+        return jsonify(service.add_word(body()))
+
     # --- session ----------------------------------------------------------
 
     @app.post("/api/scope")

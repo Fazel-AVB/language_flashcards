@@ -24,6 +24,25 @@ GitHub Actions on every push and published under **Releases** (newest: `Flashcar
 | **Review** | A flashcard, a multiple-choice question or a sentence to complete. Then **1–5** grades it; each button shows what it will do: the new confidence and the next review date. |
 | **Summary** | Every graded word, old → new confidence and next review. **Save to workbook** (after a backup) or **Discard**. |
 
+## Add words offline
+
+Open **Add a word** on the Start page, type a word, press **Look up**, check the fields, pick a
+topic and press **Add to workbook** (a backup is made first). Only the word and its meaning are
+required; a word with missing details gets `to complete` in its Notes column.
+
+For German, get the offline dictionary once, while online:
+
+```
+flashcards dictionary
+```
+
+It downloads about 1.1 GB of Wiktionary data from [kaikki.org](https://kaikki.org) (CC BY-SA)
+and keeps a small file in `~/.flashcards`. Check what it fills in: pick the right meaning, and
+expect few examples and synonyms.
+
+If your workbook has a *Card Pool* sheet with a fixed number of slots per topic, Excel's own
+Flashcards sheet shows only that many words of a topic. This app reads all of them.
+
 ## Code and data are kept apart
 
 | | Where | Updated by |
@@ -321,6 +340,7 @@ flashcards                    open the app (same as double-clicking the icon)
 flashcards gui --port 8800    use another port; --no-browser to not open a tab
 flashcards use FILE           set the vocabulary workbook
 flashcards due                how many words are due now
+flashcards dictionary         download the offline German dictionary
 flashcards where              where the workbook, settings, backups and review log are
 flashcards shortcut           (re)create the desktop icon
 flashcards --version
@@ -344,6 +364,7 @@ flashcards/
   session.py              deck building and ReviewSession (first pass, repeats, grading)
   exercises.py            the exercises (choice, blank, type the word, listening, scramble, article, forms)
   writeback.py            surgical cell writes into the .xlsx
+  dictionary.py           the offline German dictionary behind "Add a word"
   config.py               the workbook path and your deck preferences
   paths.py                where settings, backups and the review log live (~/.flashcards)
   service.py              what each button does (used by the web app, unit-tested)

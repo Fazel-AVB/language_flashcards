@@ -264,10 +264,68 @@ function renderSetup(o) {
       h("div", { class: "d" }, o.next_due ? `next ${o.next_due}` : "nothing scheduled"))));
 
   wrap.append(deckForm(o));
+  wrap.append(addPanel(o));
   wrap.append(topicTable(o));
   wrap.append(speechPanel(o));
   wrap.append(referencePanel(o, false));
   return wrap;
+}
+
+// Add a word: look it up offline, check the fields, save as a new row.
+// Kept in `draft` because the start page is redrawn (voices loading, mode change).
+const draft = { open: false, query: "", result: null, fields: {}, topic: "" };
+const WORD_FIELDS = [["term", "Word"], ["meaning", "Meaning"], ["word_type", "Word type"], ["article", "Article / auxiliary"],
+  ["forms", "Forms"], ["pronunciation", "Pronunciation"], ["example", "Example"], ["example_native", "Example translation"],
+  ["synonyms", "Synonyms"], ["notes", "Notes"]];
+
+function addPanel(o) {
+  const fill = (s) => {
+    draft.fields = Object.fromEntries(WORD_FIELDS.map(([k]) => [k, s[k] || ""]));
+    draft.fields.meaning = s.meanings?.[0] || "";
+    draft.meanings = s.meanings || [];
+  };
+  const find = () => safely(async () => {
+    if (!draft.query.trim()) return;
+    draft.result = await api("GET", `/api/lookup?word=${encodeURIComponent(draft.query)}`);
+    draft.picked = 0;
+    fill(draft.result.suggestions[0] || { term: draft.query.trim() });
+    render();
+  });
+  const save = () => safely(async () => {
+    const r = await api("POST", "/api/words", { ...draft.fields, topic: draft.topic });
+    flash(`Added “${draft.fields.term}” to ${r.sheet}, row ${r.row}.`, "ok");
+    Object.assign(draft, { query: "", result: null, fields: {} });
+    await load();
+  });
+  const input = h("input", { type: "text", value: draft.query, placeholder: `A ${o.languages.term} word or phrase`,
+    "aria-label": "Word to add", oninput: (e) => { draft.query = e.target.value; },
+    onkeydown: (e) => { if (e.key === "Enter") find(); } });
+  const body = h("div", { class: "body" },
+    h("div", { class: "row" }, h("div", { class: "grow" }, input), h("button", { class: "btn", onclick: find }, "Look up")));
+  const r = draft.result;
+  if (r) {
+    if (r.exists_in.length) body.append(h("div", { class: "msg warn" }, `Already in ${r.exists_in.join(", ")}.`));
+    if (r.note) body.append(h("p", { class: "muted" }, r.note));
+    if (r.suggestions.length > 1) {
+      body.append(h("div", { class: "row" }, r.suggestions.map((s, i) => h("button", { class: `btn small${i === draft.picked ? " primary" : ""}`,
+        onclick: () => { draft.picked = i; fill(s); render(); } },
+        `${s.article !== "—" && s.word_type === "Noun" ? `${s.article} ` : ""}${s.term} · ${s.word_type}: ${s.meanings[0].slice(0, 30)}`))));
+    }
+    if (draft.meanings.length > 1) {
+      body.append(h("p", { class: "muted" }, "Other meanings (click to use):"), h("div", { class: "row" }, draft.meanings.map((m) =>
+        h("button", { class: "btn small", onclick: () => { draft.fields.meaning = m; render(); } }, m))));
+    }
+    body.append(h("div", { class: "form-grid" },
+      WORD_FIELDS.map(([k, label]) => h("label", { class: "field" }, label,
+        h("input", { type: "text", value: draft.fields[k] || "", dir: "auto", oninput: (e) => { draft.fields[k] = e.target.value; } }))),
+      h("label", { class: "field" }, "Topic",
+        h("select", { onchange: (e) => { draft.topic = e.target.value; } },
+          h("option", { value: "" }, "Pick a topic…"),
+          (o.topics || []).map((t) => h("option", { value: t.topic, selected: draft.topic === t.topic }, t.topic))))),
+      h("div", { class: "row", style: { marginTop: ".9rem" } }, h("button", { class: "btn primary", onclick: save }, "Add to workbook")));
+  }
+  return h("details", { class: "panel", open: draft.open, ontoggle: (e) => { draft.open = e.target.open; } },
+    h("summary", {}, "Add a word"), body);
 }
 
 function welcome(o) {

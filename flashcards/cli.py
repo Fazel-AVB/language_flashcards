@@ -5,6 +5,7 @@
   flashcards shortcut          put a Flashcards shortcut with its icon on the desktop (Windows)
   flashcards where             show where the workbook, settings and backups are
   flashcards use FILE          set the vocabulary workbook to review
+  flashcards dictionary        download the offline German dictionary (once)
   flashcards due               how many words are due now
   flashcards --version
 
@@ -58,6 +59,18 @@ def _use(args) -> None:
     print(f"Reviewing {path} from now on. Restart the app if it is open.")
 
 
+def _dictionary(args) -> None:
+    from . import dictionary
+
+    print("Building the offline German dictionary (about 1.1 GB to download, once)...", flush=True)
+    try:
+        count = dictionary.download(paths.dictionary_path(), args.source)
+    except (OSError, ValueError) as e:
+        print(e, file=sys.stderr)
+        sys.exit(1)
+    print(f"{count} entries saved to {paths.dictionary_path()}")
+
+
 def _due(_args) -> None:
     from .service import Service
 
@@ -92,6 +105,10 @@ def main(argv: list[str] | None = None) -> None:
     p = sub.add_parser("use", help="set the vocabulary workbook to review")
     p.add_argument("file", help="path to an .xlsx workbook")
     p.set_defaults(func=_use)
+
+    p = sub.add_parser("dictionary", help="download the offline German dictionary for adding words")
+    p.add_argument("--from", dest="source", help="use an already downloaded kaikki.org .jsonl file")
+    p.set_defaults(func=_dictionary)
 
     sub.add_parser("due", help="how many words are due now").set_defaults(func=_due)
 

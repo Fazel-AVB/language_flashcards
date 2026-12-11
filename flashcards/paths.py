@@ -7,6 +7,7 @@ FLASHCARDS_HOME environment variable to use another folder.
       config.json    which workbook to use, and your review preferences
       backups/       a copy of the workbook from before every write-back
       reviews.csv    one line per grade you saved (for tuning FSRS later)
+      dictionary-de.sqlite  offline dictionary (`flashcards dictionary`)
       gui.log        errors of the app, when started without a console
 
 Your vocabulary workbook is NOT in here: it stays wherever you keep it (the
@@ -39,6 +40,10 @@ def backup_dir() -> Path:
 
 def reviews_path() -> Path:
     return home() / "reviews.csv"
+
+
+def dictionary_path() -> Path:
+    return home() / "dictionary-de.sqlite"
 
 
 def log_path() -> Path:

@@ -66,8 +66,12 @@ def apply_updates(
     *,
     original_mtime: float,
     backup_dir: str,
+    new_rows: frozenset[tuple[str, int]] = frozenset(),
 ) -> WriteResult:
     """Write cell values.
+
+    Rows in `new_rows` may be absent from the sheet and are created; any other
+    missing row is an error.
 
     `updates` maps (sheet_name, excel_row) -> {column letter: value}. Column L
     must hold a confidence in [1, 5] on the half-step grid (grades are averaged
@@ -108,6 +112,8 @@ def apply_updates(
                 raise WritebackError(f"Missing sheet part: {member}")
             xml = zin.read(member).decode("utf-8")
             for row, cols in changes:
+                if (sheet, row) in new_rows:
+                    xml = _ensure_row(xml, row)
                 # Column order, so each inserted cell lands after the previous one.
                 for col in sorted(cols, key=_col_index):
                     xml = _edit_cell_value(xml, row, col, cols[col], sheet)
@@ -127,6 +133,30 @@ def apply_updates(
         cells_written=sum(len(cols) for cols in updates.values()),
         sheets_touched=sorted(by_sheet),
     )
+
+
+def append_row(
+    path: str,
+    sheet: str,
+    values: dict[str, CellValue],
+    *,
+    original_mtime: float,
+    backup_dir: str,
+) -> tuple[WriteResult, int]:
+    """Add a word below the last row that has any content. Returns (result, row)."""
+    with zipfile.ZipFile(path, "r") as zin:
+        member = _sheet_path_map(zin).get(sheet)
+        if member is None:
+            raise WritebackError(f"Sheet not found in workbook: {sheet!r}")
+        xml = zin.read(member).decode("utf-8")
+    # Styled but empty rows don't count, so the word lands in the first free row.
+    used = [int(m.group(1)) for m in re.finditer(r'<c r="[A-Z]+(\d+)"[^>]*?(?<!/)>.*?</c>', xml, re.DOTALL)]
+    row = max(used, default=1) + 1
+    result = apply_updates(
+        path, {(sheet, row): {col: v for col, v in values.items() if v not in (None, "")}},
+        original_mtime=original_mtime, backup_dir=backup_dir, new_rows=frozenset({(sheet, row)}),
+    )
+    return result, row
 
 
 def apply_confidence_updates(
@@ -204,6 +234,21 @@ def _edit_cell_value(xml: str, row: int, col: str, value: CellValue, sheet: str)
         row_match = re.search(rf'(<row r="{row}"(?: [^>]*)?>)(.*?)(</row>)', xml, re.DOTALL)
 
     return xml[: row_match.start()] + head + new_body + tail + xml[row_match.end():]
+
+
+def _ensure_row(xml: str, row: int) -> str:
+    """Make sure <row r="row"> exists with an opening and a closing tag."""
+    m = re.search(rf'<row r="{row}"(?: [^>]*?)?(/?)>', xml)
+    if m:
+        if not m.group(1):
+            return xml
+        return xml[: m.start()] + m.group(0)[:-2] + "></row>" + xml[m.end():]
+    new = f'<row r="{row}"></row>'
+    xml = xml.replace("<sheetData/>", "<sheetData></sheetData>", 1)
+    for later in re.finditer(r'<row r="(\d+)"', xml):
+        if int(later.group(1)) > row:  # rows must stay in ascending order
+            return xml[: later.start()] + new + xml[later.start():]
+    return xml.replace("</sheetData>", new + "</sheetData>", 1)
 
 
 def _cell_xml(ref: str, attrs: str, col: str, value: CellValue) -> str:
