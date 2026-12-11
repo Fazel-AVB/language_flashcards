@@ -30,7 +30,7 @@ from importlib import resources
 
 from flask import Flask, Response, abort, jsonify, request
 
-from .. import __version__, paths
+from .. import paths
 from ..service import Service, UserError, browse_for_file
 
 TOKEN_HEADER = "X-FC-Token"
@@ -93,12 +93,16 @@ def create_app(
     def ping():
         # No token needed: the launcher uses it to find an already-running app,
         # and the page as a heartbeat (keeps the idle watchdog from stopping it).
+        from .. import __version__  # lazy, see flashcards/__init__.py
+
         return jsonify(app="flashcards", version=__version__)
 
     @app.get("/api/info")
     def info():
         state = app.extensions["flashcards"]
         msg, state["notice"] = state.get("notice"), None  # shown once
+        from .. import __version__
+
         return jsonify(version=__version__, data_folder=str(paths.home()), notice=msg,
                        can_open_folder=sys.platform == "win32")
 

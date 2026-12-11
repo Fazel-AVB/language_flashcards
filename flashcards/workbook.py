@@ -20,8 +20,6 @@ import threading
 from dataclasses import dataclass, field
 from datetime import datetime
 
-from openpyxl import load_workbook
-
 from .models import (
     CONFIDENCE_COL_INDEX,
     Card,
@@ -125,6 +123,10 @@ def _parse(path: str) -> WorkbookData:
     # Capture mtime BEFORE reading so a concurrent write is caught by the guard,
     # not masked by our own read time.
     mtime = os.path.getmtime(path)
+
+    # Imported here, not at module level: openpyxl (with numpy) is ~70 ms, and the
+    # launcher's warm-up thread pays it after the server is already listening.
+    from openpyxl import load_workbook
 
     try:
         # data_only: topic sheets hold no formulas, but this also returns cached

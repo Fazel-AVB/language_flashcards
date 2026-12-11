@@ -18,9 +18,18 @@ Package layout:
   cli       -- the `flashcards` command
 """
 
-from importlib.metadata import PackageNotFoundError, version
 
-try:
-    __version__ = version("language-flashcards")
-except PackageNotFoundError:  # running from a clone without `pip install -e .`
-    __version__ = "0+unknown"
+
+def __getattr__(name: str):
+    # Lazy: importlib.metadata costs ~45 ms to import and only the --version flag and
+    # /api/ping need the version. Do not turn this back into a top-level assignment.
+    if name == "__version__":
+        from importlib.metadata import PackageNotFoundError, version
+
+        try:
+            value = version("language-flashcards")
+        except PackageNotFoundError:  # running from a clone without `pip install -e .`
+            value = "0+unknown"
+        globals()["__version__"] = value  # cached: later lookups skip __getattr__
+        return value
+    raise AttributeError(name)

@@ -126,7 +126,7 @@ def main(port: int = DEFAULT_PORT, open_browser: bool = True) -> None:
         # Parse the workbook now so the page's first /api/overview hits the cache
         # (workbook.load_cards); errors resurface, with their message, on that call.
         try:
-            from .. import config
+            from .. import __version__, config  # noqa: F401 - pre-pays the lazy version lookup
             from ..workbook import load_cards
 
             ref = config.get_reference_path()
