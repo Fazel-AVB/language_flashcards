@@ -115,6 +115,7 @@ code { background: var(--primary-soft); padding: .05rem .35rem; border-radius: 4
 .brand { display: flex; align-items: center; gap: .55rem; font-weight: 700; font-size: 1.1rem; color: var(--primary-dark); flex: 1; min-width: 0; }
 /* The general select rule below is full-width for form fields; the theme picker is not. */
 .topbar select { width: auto; padding: .25rem .5rem; font-size: .85rem; }
+.topbar .tabs { flex: none; }
 .logo { width: 34px; height: 34px; border-radius: 8px; }
 .logo.big { width: 72px; height: 72px; border-radius: 16px; }
 .chip { display: inline-block; font-size: .78rem; font-weight: 600; padding: 2px 10px; border-radius: 99px; background: var(--surface); border: 1px solid var(--border); color: var(--primary-dark); white-space: nowrap; }
@@ -281,7 +282,8 @@ kbd { font: inherit; font-size: .75rem; border: 1px solid var(--border); border-
 
 @media (max-width: 640px) {
   main { padding: 1rem 16px 3rem; }
-  .topbar { padding: .5rem 16px; }
+  .topbar { padding: .5rem 16px; flex-wrap: wrap; }
+  .topbar .tabs { order: 1; width: 100%; }
   .tiles { grid-template-columns: 1fr 1fr; }
   .tiles .tile.hero { grid-column: 1 / -1; }
   .front { font-size: 1.9rem; }

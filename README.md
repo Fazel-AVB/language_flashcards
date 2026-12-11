@@ -26,7 +26,7 @@ GitHub Actions on every push and published under **Releases** (newest: `Flashcar
 
 ## Add words offline
 
-Open **Add a word** on the Start page, type a word, press **Look up**, check the fields, pick a
+Open the **Add words** tab in the top bar, type a word, press **Look up**, check the fields, pick a
 topic and press **Add to workbook** (a backup is made first). Only the word and its meaning are
 required; a word with missing details gets `to complete` in its Notes column.
 

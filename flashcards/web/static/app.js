@@ -182,6 +182,7 @@ function speakBtn(text, lang) {
 // ---------------------------------------------------------------------------
 
 const state = {
+  tab: "review",    // top bar: "review" or "add"
   overview: null,  // /api/overview
   view: null,      // /api/session
   revealed: false, // answer shown for the current card
@@ -229,9 +230,11 @@ function render() {
   chip.hidden = !pair;
   if (pair) chip.textContent = `${pair.term} → ${pair.native}`;
 
+  for (const b of document.querySelectorAll("[data-tab]")) b.setAttribute("aria-pressed", String(b.dataset.tab === state.tab));
   const root = document.getElementById("view");
   const stage = state.view?.stage || "setup";
-  if (stage === "review") root.replaceChildren(renderReview(state.view));
+  if (state.tab === "add") root.replaceChildren(renderAdd(state.overview));
+  else if (stage === "review") root.replaceChildren(renderReview(state.view));
   else if (stage === "summary") root.replaceChildren(renderSummary(state.view));
   else if (stage === "saved") root.replaceChildren(renderSaved(state.view));
   else root.replaceChildren(renderSetup(state.overview));
@@ -264,7 +267,6 @@ function renderSetup(o) {
       h("div", { class: "d" }, o.next_due ? `next ${o.next_due}` : "nothing scheduled"))));
 
   wrap.append(deckForm(o));
-  wrap.append(addPanel(o));
   wrap.append(topicTable(o));
   wrap.append(speechPanel(o));
   wrap.append(referencePanel(o, false));
@@ -273,12 +275,18 @@ function renderSetup(o) {
 
 // Add a word: look it up offline, check the fields, save as a new row.
 // Kept in `draft` because the start page is redrawn (voices loading, mode change).
-const draft = { open: false, query: "", result: null, fields: {}, topic: "" };
+const draft = { query: "", result: null, fields: {}, topic: "" };
 const WORD_FIELDS = [["term", "Word"], ["meaning", "Meaning"], ["word_type", "Word type"], ["article", "Article / auxiliary"],
   ["forms", "Forms"], ["pronunciation", "Pronunciation"], ["example", "Example"], ["example_native", "Example translation"],
   ["synonyms", "Synonyms"], ["notes", "Notes"]];
 
-function addPanel(o) {
+function renderAdd(o) {
+  if (!o) return h("div", {});
+  if (!o.reference || o.error) return h("div", { class: "msg warn" }, "Choose your workbook on the Review tab first.");
+  // service.add_word refuses while a session holds the workbook; say so before anything is typed.
+  if (["review", "summary"].includes(state.view?.stage)) {
+    return h("div", { class: "msg warn" }, "Save or discard the current review session before adding words.");
+  }
   const fill = (s) => {
     draft.fields = Object.fromEntries(WORD_FIELDS.map(([k]) => [k, s[k] || ""]));
     draft.fields.meaning = s.meanings?.[0] || "";
@@ -300,7 +308,8 @@ function addPanel(o) {
   const input = h("input", { type: "text", value: draft.query, placeholder: `A ${o.languages.term} word or phrase`,
     "aria-label": "Word to add", oninput: (e) => { draft.query = e.target.value; },
     onkeydown: (e) => { if (e.key === "Enter") find(); } });
-  const body = h("div", { class: "body" },
+  const body = h("div", { class: "card" },
+    h("h2", { style: { marginBottom: ".8rem" } }, "Add a word"),
     h("div", { class: "row" }, h("div", { class: "grow" }, input), h("button", { class: "btn", onclick: find }, "Look up")));
   const r = draft.result;
   if (r) {
@@ -324,8 +333,7 @@ function addPanel(o) {
           (o.topics || []).map((t) => h("option", { value: t.topic, selected: draft.topic === t.topic }, t.topic))))),
       h("div", { class: "row", style: { marginTop: ".9rem" } }, h("button", { class: "btn primary", onclick: save }, "Add to workbook")));
   }
-  return h("details", { class: "panel", open: draft.open, ontoggle: (e) => { draft.open = e.target.open; } },
-    h("summary", {}, "Add a word"), body);
+  return body;
 }
 
 function welcome(o) {
@@ -747,7 +755,7 @@ async function act(path, body) {
 }
 
 document.addEventListener("keydown", (e) => {
-  if (state.view?.stage !== "review" || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (state.tab !== "review" || state.view?.stage !== "review" || e.ctrlKey || e.metaKey || e.altKey) return;
   if (["INPUT", "SELECT", "TEXTAREA"].includes(document.activeElement?.tagName)) return;
   const ex = state.view.exercise;
   const res = state.view.result;
@@ -834,6 +842,10 @@ function renderSaved(v) {
 const themePicker = document.getElementById("theme");
 themePicker.value = window.fcTheme.get();
 themePicker.addEventListener("change", (e) => window.fcTheme.set(e.target.value));
+
+for (const b of document.querySelectorAll("[data-tab]")) {
+  b.addEventListener("click", () => { state.tab = b.dataset.tab; render(); });
+}
 
 document.getElementById("quit").addEventListener("click", async () => {
   if (state.view?.stage === "review" || state.view?.stage === "summary") {
