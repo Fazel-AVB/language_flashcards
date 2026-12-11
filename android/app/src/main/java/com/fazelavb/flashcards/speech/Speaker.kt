@@ -44,7 +44,7 @@ class Speaker(context: Context) {
         // main thread, and nothing needs voices before the start screen has drawn. Screens
         // redraw when the engine reports ready (revision). While tts is null, speak() and
         // refresh() are no-ops, so an early call is safe.
-        Handler(Looper.getMainLooper()).postDelayed(::connect, CONNECT_DELAY_MS)
+        Handler(Looper.getMainLooper()).postDelayed({ connect() }, CONNECT_DELAY_MS)
     }
 
     private fun connect() {
