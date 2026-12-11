@@ -36,6 +36,15 @@ class Prefs(context: Context) {
         get() = sp.getBoolean("onlineVoices", false)
         set(v) = sp.edit().putBoolean("onlineVoices", v).apply()
 
+    /**
+     * Consent to online lookup on the Add-word screen: null = not asked yet, so the app
+     * asks before the first lookup sends anything. Android grants the INTERNET permission
+     * at install without asking the user; this is the app's own, explicit opt-in.
+     */
+    var onlineLookup: Boolean?
+        get() = if (sp.contains("onlineLookup")) sp.getBoolean("onlineLookup", false) else null
+        set(v) = sp.edit().apply { if (v == null) remove("onlineLookup") else putBoolean("onlineLookup", v) }.apply()
+
     var deck: DeckOptions
         get() = DeckOptions(
             mode = enumOr(sp.getString("mode", null), Mode.DUE),

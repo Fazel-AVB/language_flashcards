@@ -73,6 +73,10 @@ data class AddState(
     val note: String? = null,
     val existsIn: List<String> = emptyList(),
     val saving: Boolean = false,
+    /** The user's answer to "look words up online?"; null = not asked yet. */
+    val online: Boolean? = null,
+    /** The consent dialog is open (shown on the first Look up). */
+    val askOnline: Boolean = false,
 )
 
 data class SavedInfo(val words: Int, val cells: Int, val sheets: List<String>, val backup: String, val warning: String?)
@@ -303,17 +307,38 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         // Adding changes the file, and an open session's Save would then be refused as "workbook changed".
         if (session != null) return flash("Save or discard the current session before adding words.", true)
         if (loaded == null) return flash("Choose your vocabulary workbook first.", true)
-        _state.update { it.copy(stage = Stage.ADD) }
+        _state.update { it.copy(stage = Stage.ADD, add = it.add.copy(online = prefs.onlineLookup)) }
     }
 
     fun closeAdd() = _state.update { it.copy(stage = Stage.SETUP) }
 
     fun editAdd(change: (AddState) -> AddState) = _state.update { it.copy(add = change(it.add)) }
 
+    /** Remember the answer to the consent dialog (or the switch); a "yes" from the dialog runs the lookup. */
+    fun setOnlineLookup(allowed: Boolean, thenLookUp: Boolean = false) {
+        prefs.onlineLookup = allowed
+        editAdd { it.copy(online = allowed, askOnline = false) }
+        if (thenLookUp) lookupWord()
+    }
+
+    fun dismissOnlineQuestion() = editAdd { it.copy(askOnline = false) }
+
     fun lookupWord() {
         val lw = loaded ?: return
-        val query = _state.value.add.query.trim()
-        if (query.isEmpty() || _state.value.add.looking) return
+        val add = _state.value.add
+        val query = add.query.trim()
+        if (query.isEmpty() || add.looking) return
+        // Nothing leaves the phone before the user has said yes once.
+        when (add.online) {
+            null -> return editAdd { it.copy(askOnline = true) }
+            false -> return editAdd { a ->
+                a.copy(looked = true, suggestions = emptyList(), picked = 0, fields = WordFields(term = Dictionary.headword(query, lw.data.languages.term)),
+                    existsIn = lw.data.cards.filter { it.term.lowercase() == Dictionary.headword(query, lw.data.languages.term).lowercase() }
+                        .map { it.topic }.distinct().sorted(),
+                    note = "Online lookup is off: fill in the fields yourself, or open the word in a dictionary app.")
+            }
+            true -> Unit
+        }
         editAdd { it.copy(looking = true) }
         viewModelScope.launch {
             val result = withContext(Dispatchers.IO) { runCatching { dictionary.lookup(query, lw.data.languages) } }
@@ -350,7 +375,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             val result = withContext(Dispatchers.IO) { runCatching { repo.addWord(lw, a.topic!!, cells) } }
             result.onSuccess { row ->
                 // Keep the topic: words are usually added several at a time to one sheet.
-                editAdd { AddState(topic = it.topic) }
+                editAdd { AddState(topic = it.topic, online = it.online) }
                 flash("Added “${a.fields.term.trim()}” to ${a.topic}, row $row.")
                 reload()
             }.onFailure { e ->

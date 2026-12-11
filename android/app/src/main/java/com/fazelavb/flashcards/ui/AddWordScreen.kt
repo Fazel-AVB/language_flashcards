@@ -13,7 +13,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.Switch
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
@@ -47,6 +50,8 @@ fun AddWordScreen(
     onPick: (Int) -> Unit,
     onAdd: () -> Unit,
     onNoDictionaryApp: () -> Unit,
+    onOnline: (allowed: Boolean, thenLookUp: Boolean) -> Unit,
+    onDismissOnline: () -> Unit,
 ) {
     val a = state.add
     val pair = state.overview?.languages
@@ -69,7 +74,13 @@ fun AddWordScreen(
                     enabled = a.query.isNotBlank()) { Text("Open in dictionary app") }
                 if (a.looking) CircularProgressIndicator(Modifier.padding(start = 4.dp).padding(2.dp))
             }
-            Muted("Look up asks kaikki.org (Wiktionary) for this one word; nothing else is sent.", Modifier.padding(top = 8.dp))
+            if (a.online != null) Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Look up online")
+                    Muted("Sends only the typed word to kaikki.org (Wiktionary).")
+                }
+                Switch(checked = a.online, onCheckedChange = { onOnline(it, false) })
+            }
         }
 
         if (a.looked) {
@@ -98,6 +109,18 @@ fun AddWordScreen(
             Section { WordForm(a, state, onEdit, onAdd) }
         }
     }
+
+    if (a.askOnline) AlertDialog(
+        onDismissRequest = onDismissOnline,
+        title = { Text("Look up words online?") },
+        text = {
+            Text("To fill in the fields, the app sends the word you typed to kaikki.org, a free dictionary " +
+                "built from Wiktionary. Nothing else is sent: not your workbook, not your progress. " +
+                "You can change this later with the switch on this screen.")
+        },
+        confirmButton = { TextButton(onClick = { onOnline(true, true) }) { Text("Allow") } },
+        dismissButton = { TextButton(onClick = { onOnline(false, true) }) { Text("Don't allow") } },
+    )
 }
 
 @Composable

@@ -18,8 +18,9 @@ There is no Play Store listing; you install the APK file directly ("sideloading"
    unsaved session are kept. (Builds before 0.1.6 were each signed with a different key and
    cannot be updated over: uninstall such a one once.)
 
-Android 8.0 or newer. One permission, internet, used only by *Look up* when adding a word;
-Android grants it at install without asking.
+Android 8.0 or newer. One permission, internet, used only by *Look up* when adding a word.
+Android grants it at install without a prompt, so the app asks you itself before the first
+lookup, and nothing goes online unless you allow it.
 
 ## Your workbook
 
@@ -83,8 +84,9 @@ its Notes column, as on the desktop.
   plural, verb forms), so the new word joins the der/die/das and forms exercises.
 - For an English→Persian workbook the meaning comes from Wiktionary's Persian translations,
   where it has one; otherwise type it in.
-- Only the typed word is sent, nothing from your workbook. Without a connection, fill in the
-  fields yourself.
+- The first **Look up** asks whether the app may go online. Only the typed word is sent, nothing
+  from your workbook. Say no, or go offline, and you fill in the fields yourself; the switch on
+  the screen changes the answer later.
 - **Open in dictionary app** shows the word in a dictionary installed on the phone (any app
   that offers itself for selected text, e.g. GoldenDict or Google Translate), to read there.
   Android doesn't let one app read another app's dictionary, so copy what you need by hand.
