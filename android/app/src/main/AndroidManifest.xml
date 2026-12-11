@@ -1,8 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- No permissions: the workbook comes through the system file picker, and
-         speech uses the phone's text-to-speech engine. -->
+    <!-- The only permission: Look up on the Add-word screen fetches the one typed word
+         from kaikki.org (data/DictionaryClient.kt). Granted at install, no prompt. The
+         workbook comes through the system file picker, and speech uses the phone's
+         text-to-speech engine, so neither needs a permission. -->
+    <uses-permission android:name="android.permission.INTERNET" />
 
     <!-- Android 11+: lets the app find and bind the text-to-speech engine. -->
     <queries>

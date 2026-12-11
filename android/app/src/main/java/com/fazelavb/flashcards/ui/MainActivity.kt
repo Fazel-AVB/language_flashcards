@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
@@ -108,20 +109,27 @@ private fun App(vm: AppViewModel, state: UiState) {
     BackHandler(enabled = state.stage == Stage.SUMMARY) { confirmDiscard = true }
     BackHandler(enabled = state.stage == Stage.SAVED) { vm.backToStart() }
     BackHandler(enabled = state.stage == Stage.PROGRESS) { vm.closeProgress() }
+    BackHandler(enabled = state.stage == Stage.ADD) { vm.closeAdd() }
 
     Scaffold(
         topBar = {
             TopAppBar(
                 title = {
                     val pair = state.overview?.languages
-                    Text(if (state.stage == Stage.PROGRESS) "Your progress" else if (pair != null) "${pair.term} Flashcards" else "Flashcards", maxLines = 1)
+                    Text(if (state.stage == Stage.PROGRESS) "Your progress" else if (state.stage == Stage.ADD) "Add a word" else if (pair != null) "${pair.term} Flashcards" else "Flashcards", maxLines = 1)
                 },
                 navigationIcon = {
                     if (state.stage == Stage.PROGRESS) IconButton(onClick = vm::closeProgress) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
                     }
+                    if (state.stage == Stage.ADD) IconButton(onClick = vm::closeAdd) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                    }
                 },
                 actions = {
+                    if (state.stage == Stage.SETUP && state.overview != null) IconButton(onClick = vm::openAdd) {
+                        Icon(Icons.Filled.Add, contentDescription = "Add a word")
+                    }
                     if (state.stage == Stage.SETUP && state.hasWorkbook) IconButton(onClick = vm::openProgress) {
                         Icon(ChartIcon, contentDescription = "Your progress")
                     }
@@ -162,6 +170,10 @@ private fun App(vm: AppViewModel, state: UiState) {
                         }
                         Stage.SAVED -> state.saved?.let { SavedScreen(it, onBack = vm::backToStart) }
                         Stage.PROGRESS -> state.progress?.let { ProgressScreen(it) }
+                        Stage.ADD -> AddWordScreen(
+                            state, onEdit = vm::editAdd, onLookup = vm::lookupWord, onPick = vm::pickSuggestion,
+                            onAdd = vm::addWord, onNoDictionaryApp = { vm.flash("No dictionary app on this phone takes words from other apps.", true) },
+                        )
                     }
                 }
             }

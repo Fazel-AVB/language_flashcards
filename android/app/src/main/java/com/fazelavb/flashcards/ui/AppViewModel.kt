@@ -19,6 +19,11 @@ import com.fazelavb.flashcards.core.Summary
 import com.fazelavb.flashcards.core.UserException
 import com.fazelavb.flashcards.core.WorkbookException
 import com.fazelavb.flashcards.core.WritebackException
+import com.fazelavb.flashcards.core.AddWord
+import com.fazelavb.flashcards.core.Dictionary
+import com.fazelavb.flashcards.core.Suggestion
+import com.fazelavb.flashcards.core.WordFields
+import com.fazelavb.flashcards.data.DictionaryClient
 import com.fazelavb.flashcards.data.LoadedWorkbook
 import com.fazelavb.flashcards.data.Prefs
 import com.fazelavb.flashcards.data.ProgressStore
@@ -45,7 +50,7 @@ import kotlin.random.Random
  * Stages, as in the web app: setup -> review -> summary -> saved.
  */
 
-enum class Stage { LOADING, SETUP, REVIEW, SUMMARY, SAVED, PROGRESS }
+enum class Stage { LOADING, SETUP, REVIEW, SUMMARY, SAVED, PROGRESS, ADD }
 
 /** What the Progress screen shows; built on the phone from the workbook and the app's history. */
 data class ProgressView(
@@ -53,6 +58,21 @@ data class ProgressView(
     val history: List<SessionRecord>,
     val daily: List<Pair<LocalDate, Double>>,
     val summary: ProgressSummary,
+)
+
+/** The Add-word form. Kept here, not in the screen, so it survives rotation and reloads. */
+data class AddState(
+    val query: String = "",
+    val looking: Boolean = false,
+    /** A lookup has run: the form fields are shown. */
+    val looked: Boolean = false,
+    val suggestions: List<Suggestion> = emptyList(),
+    val picked: Int = 0,
+    val fields: WordFields = WordFields(),
+    val topic: String? = null,
+    val note: String? = null,
+    val existsIn: List<String> = emptyList(),
+    val saving: Boolean = false,
 )
 
 data class SavedInfo(val words: Int, val cells: Int, val sheets: List<String>, val backup: String, val warning: String?)
@@ -77,6 +97,7 @@ data class UiState(
     val onlineVoices: Boolean = false,
     val backups: Int = 0,
     val progress: ProgressView? = null,
+    val add: AddState = AddState(),
 )
 
 class AppViewModel(app: Application) : AndroidViewModel(app) {
@@ -86,6 +107,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val progressStore = ProgressStore(app)
     val speaker = Speaker(app).also { it.online = prefs.onlineVoices }
     private val engine = Engine()
+    private val dictionary = DictionaryClient()
 
     private var loaded: LoadedWorkbook? = null
     private var session: ReviewSession? = null
@@ -157,7 +179,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 overview = engine.overview(lw.data, deck.threshold), deck = deck,
                 scope = runCatching { engine.scope(lw.data, deck) }.getOrNull(),
                 backups = repo.backupCount(),
-                stage = if (session != null || it.stage == Stage.SAVED || it.stage == Stage.PROGRESS) it.stage else Stage.SETUP,
+                stage = if (session != null || it.stage in setOf(Stage.SAVED, Stage.PROGRESS, Stage.ADD)) it.stage else Stage.SETUP,
             )
         }
     }
@@ -271,6 +293,69 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         } else {
             _state.update {
                 it.copy(stage = Stage.REVIEW, card = engine.cardView(s), revealed = keepReveal && it.revealed, summary = null)
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------ adding words
+
+    fun openAdd() {
+        // Adding changes the file, and an open session's Save would then be refused as "workbook changed".
+        if (session != null) return flash("Save or discard the current session before adding words.", true)
+        if (loaded == null) return flash("Choose your vocabulary workbook first.", true)
+        _state.update { it.copy(stage = Stage.ADD) }
+    }
+
+    fun closeAdd() = _state.update { it.copy(stage = Stage.SETUP) }
+
+    fun editAdd(change: (AddState) -> AddState) = _state.update { it.copy(add = change(it.add)) }
+
+    fun lookupWord() {
+        val lw = loaded ?: return
+        val query = _state.value.add.query.trim()
+        if (query.isEmpty() || _state.value.add.looking) return
+        editAdd { it.copy(looking = true) }
+        viewModelScope.launch {
+            val result = withContext(Dispatchers.IO) { runCatching { dictionary.lookup(query, lw.data.languages) } }
+            val head = Dictionary.headword(query, lw.data.languages.term).lowercase()
+            val existsIn = lw.data.cards.filter { it.term.lowercase() == head }.map { it.topic }.distinct().sorted()
+            editAdd { a ->
+                val found = result.getOrDefault(emptyList())
+                a.copy(
+                    looking = false, looked = true, suggestions = found, picked = 0, existsIn = existsIn,
+                    fields = found.firstOrNull()?.let(WordFields::from) ?: WordFields(term = Dictionary.headword(query, lw.data.languages.term)),
+                    note = result.exceptionOrNull()?.let(::describe)
+                        ?: if (found.isEmpty()) "Not in the dictionary. You can still save it with what you know." else null,
+                )
+            }
+        }
+    }
+
+    fun pickSuggestion(i: Int) = editAdd { a ->
+        a.suggestions.getOrNull(i)?.let { a.copy(picked = i, fields = WordFields.from(it)) } ?: a
+    }
+
+    fun addWord() {
+        val lw = loaded ?: return
+        if (session != null) return flash("Save or discard the current session before adding words.", true)
+        val a = _state.value.add
+        if (a.saving) return
+        val cells = try {
+            AddWord.cells(a.fields, a.topic, lw.data, LocalDate.now())
+        } catch (e: UserException) {
+            return flash(e.message!!, true)
+        }
+        editAdd { it.copy(saving = true) }
+        viewModelScope.launch {
+            val result = withContext(Dispatchers.IO) { runCatching { repo.addWord(lw, a.topic!!, cells) } }
+            result.onSuccess { row ->
+                // Keep the topic: words are usually added several at a time to one sheet.
+                editAdd { AddState(topic = it.topic) }
+                flash("Added “${a.fields.term.trim()}” to ${a.topic}, row $row.")
+                reload()
+            }.onFailure { e ->
+                editAdd { it.copy(saving = false) }
+                flash(describe(e), true)
             }
         }
     }

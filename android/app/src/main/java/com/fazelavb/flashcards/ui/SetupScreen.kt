@@ -240,7 +240,7 @@ private fun DeckForm(state: UiState, o: Overview, speaker: Speaker, speechRevisi
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun <T> Dropdown(title: String, items: List<T>, selected: T, onPick: (T) -> Unit, label: (T) -> String, enabled: (T) -> Boolean = { true }) {
+internal fun <T> Dropdown(title: String, items: List<T>, selected: T, onPick: (T) -> Unit, label: (T) -> String, enabled: (T) -> Boolean = { true }) {
     var open by remember { mutableStateOf(false) }
     ExposedDropdownMenuBox(expanded = open, onExpandedChange = { open = it }) {
         OutlinedTextField(

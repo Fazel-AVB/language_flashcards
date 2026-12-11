@@ -39,8 +39,16 @@ data class WriteResult(val bytes: ByteArray, val cellsWritten: Int, val sheetsTo
 object Writeback {
     private const val WORKBOOK_XML = "xl/workbook.xml"
 
-    /** Returns the new workbook bytes. An empty update leaves the bytes as they are. */
-    fun apply(original: ByteArray, updates: Map<RowKey, Map<String, CellWrite>>): WriteResult {
+    /**
+     * Returns the new workbook bytes. An empty update leaves the bytes as they are.
+     * Rows in [newRows] may be absent from the sheet and are created; any other
+     * missing row is an error (a grade must never land in a row that isn't there).
+     */
+    fun apply(
+        original: ByteArray,
+        updates: Map<RowKey, Map<String, CellWrite>>,
+        newRows: Set<RowKey> = emptySet(),
+    ): WriteResult {
         val nonEmpty = updates.filterValues { it.isNotEmpty() }
         if (nonEmpty.isEmpty()) return WriteResult(original, 0, emptyList())
         for ((key, cols) in nonEmpty) for ((col, value) in cols) validate(key, col, value)
@@ -58,6 +66,7 @@ object Writeback {
             val member = sheetPaths.getValue(sheet)
             var xml = parts[member]?.decodeToString() ?: throw WritebackException("Missing sheet part: $member")
             for ((row, cols) in changes) {
+                if (RowKey(sheet, row) in newRows) xml = ensureRow(xml, row)
                 // Column order, so each inserted cell lands after the previous one.
                 for (col in cols.keys.sortedBy { columnIndex(it) }) xml = editCellValue(xml, row, col, cols.getValue(col), sheet)
             }
@@ -70,6 +79,40 @@ object Writeback {
             cellsWritten = nonEmpty.values.sumOf { it.size },
             sheetsTouched = bySheet.keys.sorted(),
         )
+    }
+
+    /**
+     * Add a word below the last row that has any content (writeback.py `append_row`).
+     * Returns the new bytes and the row used.
+     */
+    fun appendRow(original: ByteArray, sheet: String, values: Map<String, CellWrite>): Pair<WriteResult, Int> {
+        val parts = XlsxReader.unzip(original)
+        val member = XlsxReader.sheetPaths(parts)[sheet] ?: throw WritebackException("Sheet not found in workbook: '$sheet'")
+        val xml = parts[member]?.decodeToString() ?: throw WritebackException("Missing sheet part: $member")
+        // Styled but empty rows don't count (no closing </c>, or an empty one is self-closed),
+        // so the word lands in the first free row and not below a styled block of blanks.
+        val used = Regex("""<c r="[A-Z]+(\d+)"[^>]*?(?<!/)>.*?</c>""", RegexOption.DOT_MATCHES_ALL)
+            .findAll(xml).map { it.groupValues[1].toInt() }
+        val row = (used.maxOrNull() ?: 1) + 1
+        val key = RowKey(sheet, row)
+        return apply(original, mapOf(key to values.filterValues { it != CellWrite.Clear }), setOf(key)) to row
+    }
+
+    /** Make sure <row r="row"> exists with an opening and a closing tag (writeback.py `_ensure_row`). */
+    internal fun ensureRow(xml0: String, row: Int): String {
+        var xml = xml0
+        val m = Regex("""<row r="$row"(?: [^>]*?)?(/?)>""").find(xml)
+        if (m != null) {
+            if (m.groupValues[1].isEmpty()) return xml
+            return xml.substring(0, m.range.first) + m.value.dropLast(2) + "></row>" + xml.substring(m.range.last + 1)
+        }
+        val new = """<row r="$row"></row>"""
+        xml = xml.replaceFirst("<sheetData/>", "<sheetData></sheetData>")
+        for (later in Regex("""<row r="(\d+)"""").findAll(xml)) {
+            // Rows must stay in ascending order or Excel calls the file corrupt.
+            if (later.groupValues[1].toInt() > row) return xml.substring(0, later.range.first) + new + xml.substring(later.range.first)
+        }
+        return xml.replaceFirst("</sheetData>", "$new</sheetData>")
     }
 
     private fun validate(key: RowKey, col: String, value: CellWrite) {

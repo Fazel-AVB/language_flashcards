@@ -83,6 +83,33 @@ class WorkbookRepository(private val context: Context) {
                 "Your grades are kept: discard them, or note them down, then review again on the current file.")
         }
         val result = Writeback.apply(current, updates)
+        val backup = writeWithBackup(loaded, current, result.bytes)
+        val warning = try {
+            appendLog(loaded.name, session)
+            null
+        } catch (e: Exception) {
+            "The review log could not be written (${e.message})."
+        }
+        return SaveResult(result, backup, warning)
+    }
+
+    /**
+     * Add a word as a new row of [sheet]: the same changed-file check and backup as
+     * save(). Returns the row it went to. The caller refuses while a session is open,
+     * since the session's own save would then be refused as "workbook changed".
+     */
+    fun addWord(loaded: LoadedWorkbook, sheet: String, cells: Map<String, CellWrite>): Int {
+        val current = readBytes(loaded.uri)
+        if (Workbook.sha256(current) != loaded.data.hash) {
+            throw UserException("The workbook changed since it was loaded (edited on another device?). Reload it and add the word again.")
+        }
+        val (result, row) = Writeback.appendRow(current, sheet, cells)
+        writeWithBackup(loaded, current, result.bytes)
+        return row
+    }
+
+    /** Back up [current], then replace the file's content with [bytes]. Returns the backup. */
+    private fun writeWithBackup(loaded: LoadedWorkbook, current: ByteArray, bytes: ByteArray): File {
         val backup = backup(loaded.name, current)
         try {
             // "wt": write and truncate. Plain "w" is not a fallback: on some providers it leaves the
@@ -92,20 +119,14 @@ class WorkbookRepository(private val context: Context) {
             } catch (e: IllegalArgumentException) {
                 throw SecurityException(e.message)
             }
-            out?.use { it.write(result.bytes) } ?: throw UserException("The workbook could not be opened for writing.")
+            out?.use { it.write(bytes) } ?: throw UserException("The workbook could not be opened for writing.")
         } catch (e: SecurityException) {
             throw UserException("This storage doesn't let the app change the file. Copy the workbook to the phone " +
                 "(e.g. Downloads or Documents) and choose that copy.")
         } catch (e: FileNotFoundException) {
             throw UserException("The workbook could not be written: ${e.message}")
         }
-        val warning = try {
-            appendLog(loaded.name, session)
-            null
-        } catch (e: Exception) {
-            "The review log could not be written (${e.message})."
-        }
-        return SaveResult(result, backup, warning)
+        return backup
     }
 
     private fun backup(name: String, bytes: ByteArray): File {

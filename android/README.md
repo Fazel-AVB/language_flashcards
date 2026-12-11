@@ -1,7 +1,7 @@
 # Flashcards for Android
 
 The phone version of the desktop app: the same workbook, the same spaced repetition (FSRS), the
-same deck rules and exercises, offline. A Kotlin port of the Python package in `../flashcards`,
+same deck rules and exercises, offline (only *Look up* on the Add-word screen goes online). A Kotlin port of the Python package in `../flashcards`,
 written so the two schedule a word identically. The unit tests check this against numbers from
 the Python `fsrs` package.
 
@@ -18,7 +18,8 @@ There is no Play Store listing; you install the APK file directly ("sideloading"
    unsaved session are kept. (Builds before 0.1.6 were each signed with a different key and
    cannot be updated over: uninstall such a one once.)
 
-Android 8.0 or newer. No permissions are requested.
+Android 8.0 or newer. One permission, internet, used only by *Look up* when adding a word;
+Android grants it at install without asking.
 
 ## Your workbook
 
@@ -52,7 +53,7 @@ The chart button on the start screen opens **Your progress**. It is all worked o
 - **Time in the app**: per session, per day used, and the last 14 days.
 
 Session history (`history.json`) and time on screen (`usage.json`) are kept in the app's
-private storage. The app has no internet permission, so nothing can leave the phone. History
+private storage and are never sent anywhere. History
 starts with the version that added this screen. Discarded sessions count as practice time and are
 marked as not saved.
 
@@ -68,6 +69,27 @@ the phone. Nothing needs to be set up for languages the phone already has.
 - *Also use online voices* allows voices that need the internet (better quality for some
   languages). The text is then sent to the voice's provider, so it is off by default.
 - **Listening** needs a voice for the word's language, as in the web app.
+
+## Add words
+
+The **+** button on the start screen opens *Add a word*. Type a word and press **Look up**: the
+app fetches that one word from [kaikki.org](https://kaikki.org) (English Wiktionary, CC BY-SA)
+and fills in the fields. Pick the right entry and meaning, check the rest, choose a topic and
+press **Add to workbook**. A backup is made first, and the word goes into the first free row of
+that sheet. Only the word and its meaning are required; a word with gaps gets `to complete` in
+its Notes column, as on the desktop.
+
+- German entries are filled exactly as the desktop's offline dictionary fills them (article,
+  plural, verb forms), so the new word joins the der/die/das and forms exercises.
+- For an English→Persian workbook the meaning comes from Wiktionary's Persian translations,
+  where it has one; otherwise type it in.
+- Only the typed word is sent, nothing from your workbook. Without a connection, fill in the
+  fields yourself.
+- **Open in dictionary app** shows the word in a dictionary installed on the phone (any app
+  that offers itself for selected text, e.g. GoldenDict or Google Translate), to read there.
+  Android doesn't let one app read another app's dictionary, so copy what you need by hand.
+- Adding is refused while a review session is unsaved: the session's own Save would then see
+  a changed file and refuse.
 
 ## What's the same, what differs
 
@@ -112,8 +134,11 @@ app/src/main/java/com/fazelavb/flashcards/
     Exercises.kt   the exercises and answer checking               (exercises.py)
     Session.kt     deck building, the review session               (session.py)
     Engine.kt      what each button does, as data for the screens  (service.py)
-  data/        the workbook file (Storage Access Framework), settings, the saved session
+    Dictionary.kt  kaikki.org entries -> Add-word fields            (dictionary.py)
+    AddWord.kt     checks and cells of a new word's row             (service.py add_word)
+  data/        the workbook file (Storage Access Framework), settings, the saved session,
+               the dictionary download
   speech/      text-to-speech
-  ui/          Jetpack Compose screens: start, review, summary
+  ui/          Jetpack Compose screens: start, review, summary, progress, add a word
 app/src/test/  unit tests; resources/make_fixtures.py makes the test workbooks
 ```
