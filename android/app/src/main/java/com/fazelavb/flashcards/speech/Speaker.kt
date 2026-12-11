@@ -2,6 +2,8 @@ package com.fazelavb.flashcards.speech
 
 import android.content.Context
 import android.content.Intent
+import android.os.Handler
+import android.os.Looper
 import android.speech.tts.TextToSpeech
 import android.speech.tts.Voice
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -35,12 +37,18 @@ class Speaker(context: Context) {
         }
 
     private var voices: List<Voice> = emptyList()
+    private var shutDown = false
 
     init {
-        connect()
+        // Not at once: binding to the speech service competes with the first frame on the
+        // main thread, and nothing needs voices before the start screen has drawn. Screens
+        // redraw when the engine reports ready (revision). While tts is null, speak() and
+        // refresh() are no-ops, so an early call is safe.
+        Handler(Looper.getMainLooper()).postDelayed(::connect, CONNECT_DELAY_MS)
     }
 
     private fun connect() {
+        if (shutDown) return  // the ViewModel may be cleared before the delay passes
         tts = TextToSpeech(app) { status ->
             ready = status == TextToSpeech.SUCCESS
             refresh()
@@ -85,6 +93,7 @@ class Speaker(context: Context) {
     }
 
     fun shutdown() {
+        shutDown = true
         tts?.shutdown()
         tts = null
     }
@@ -113,5 +122,11 @@ class Speaker(context: Context) {
     private fun defaultCountry(lang: String) = when (lang) {
         "de" -> "DE"; "en" -> "US"; "fr" -> "FR"; "es" -> "ES"; "pt" -> "BR"; "fa" -> "IR"
         else -> Locale(lang).country
+    }
+
+    private companion object {
+        // Chosen by reasoning, not measured: long enough for the first frame, short enough
+        // that voices are ready before anyone taps Start.
+        const val CONNECT_DELAY_MS = 300L
     }
 }

@@ -1,0 +1,7 @@
+# Baseline profile: tells Android to pre-compile the app's own code at install, so the first
+# launch does not run it interpreted. AGP packs this file into the release APK and
+# androidx.profileinstaller (already pulled in by Compose) applies it. Compose and
+# AndroidX libraries ship their own profiles; only this app's classes are listed.
+# Wildcards cover every method (H = hot, S = startup, P = post-startup).
+HSPLcom/fazelavb/flashcards/**;->**(**)**
+Lcom/fazelavb/flashcards/**;
