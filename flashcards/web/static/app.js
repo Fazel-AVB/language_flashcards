@@ -294,10 +294,19 @@ function renderAdd(o) {
   };
   const find = () => safely(async () => {
     if (!draft.query.trim()) return;
-    draft.result = await api("GET", `/api/lookup?word=${encodeURIComponent(draft.query)}`);
+    const r = await api("GET", `/api/lookup?word=${encodeURIComponent(draft.query)}`);
+    // No offline dictionary for this word: the server asks once before going online.
+    if (r.ask_online) { draft.asking = true; render(); return; }
+    draft.result = r;
     draft.picked = 0;
     fill(draft.result.suggestions[0] || { term: draft.query.trim() });
     render();
+  });
+  const setOnline = (allowed, thenFind) => safely(async () => {
+    await api("POST", "/api/online-lookup", { allowed });
+    draft.asking = false;
+    await load();  // the checkbox reads o.prefs.online_lookup
+    if (thenFind) find();
   });
   const save = () => safely(async () => {
     const r = await api("POST", "/api/words", { ...draft.fields, topic: draft.topic });
@@ -311,6 +320,21 @@ function renderAdd(o) {
   const body = h("div", { class: "card" },
     h("h2", { style: { marginBottom: ".8rem" } }, "Add a word"),
     h("div", { class: "row" }, h("div", { class: "grow" }, input), h("button", { class: "btn", onclick: find }, "Look up")));
+  if (draft.asking) {
+    body.append(h("div", { class: "msg info" }, h("span", {},
+      h("b", {}, "Look up words online? "),
+      "To fill in the fields, the app sends the word you typed to kaikki.org, a free dictionary built from Wiktionary. ",
+      "Nothing else is sent: not your workbook, not your progress. You can change this later below.")),
+    h("div", { class: "row" },
+      h("button", { class: "btn primary", onclick: () => setOnline(true, true) }, "Allow"),
+      h("button", { class: "btn", onclick: () => setOnline(false, true) }, "Don't allow")));
+  }
+  const online = o.prefs?.online_lookup;
+  if (online !== null && online !== undefined) {
+    body.append(h("label", { class: "check", style: { marginTop: ".6rem" } },
+      h("input", { type: "checkbox", checked: online, onchange: (e) => setOnline(e.target.checked, false) }),
+      "Look up online (sends only the typed word to kaikki.org)"));
+  }
   const r = draft.result;
   if (r) {
     if (r.exists_in.length) body.append(h("div", { class: "msg warn" }, `Already in ${r.exists_in.join(", ")}.`));

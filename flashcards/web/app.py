@@ -124,6 +124,10 @@ def create_app(
     def lookup():
         return jsonify(service.lookup(request.args.get("word", "")))
 
+    @app.post("/api/online-lookup")
+    def online_lookup():
+        return jsonify(service.set_online_lookup(body().get("allowed")))
+
     @app.post("/api/words")
     def add_word():
         return jsonify(service.add_word(body()))

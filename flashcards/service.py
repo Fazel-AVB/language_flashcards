@@ -139,18 +139,31 @@ class Service:
     def lookup(self, word: str) -> dict:
         """Dictionary suggestions for a word, and the topics that already have it."""
         data = self._load_reference()
-        term = re.sub(r"^(der|die|das)\s+", "", word.strip(), flags=re.IGNORECASE).casefold()
+        term = dictionary.headword(word, data.languages.term).casefold()
         out: dict = {"suggestions": [], "note": None,
                      "exists_in": sorted({c.topic for c in data.cards if c.term.casefold() == term})}
-        if language_code(data.languages.term) != "de":
-            out["note"] = "The offline dictionary is German only. Fill in the fields yourself."
-        elif not paths.dictionary_path().is_file():
-            out["note"] = "No dictionary yet: run `flashcards dictionary` once, while online."
-        else:
+        if language_code(data.languages.term) == "de" and paths.dictionary_path().is_file():
             out["suggestions"] = dictionary.lookup(word, paths.dictionary_path())
-            if not out["suggestions"]:
-                out["note"] = "Not in the dictionary. You can still save it with what you know."
+        else:
+            # No offline file for this language: kaikki.org, one word, only with consent.
+            allowed = config.load_config()["prefs"]["online_lookup"]
+            if allowed is None:
+                return {**out, "ask_online": True}
+            if not allowed:
+                return {**out, "note": "Online lookup is off: fill in the fields yourself."}
+            try:
+                out["suggestions"] = dictionary.lookup_online(word, data.languages.term, data.languages.native)
+            except OSError as exc:
+                return {**out, "note": str(exc)}
+        if not out["suggestions"]:
+            out["note"] = "Not in the dictionary. You can still save it with what you know."
         return out
+
+    def set_online_lookup(self, allowed) -> dict:
+        """The user's answer to "look words up online?" (the page asks once, a checkbox changes it)."""
+        if not isinstance(allowed, bool):
+            raise UserError("Expected true or false.")
+        return config.update_prefs(online_lookup=allowed)
 
     def add_word(self, params: dict) -> dict:
         """Append a word to a topic sheet (after a backup)."""

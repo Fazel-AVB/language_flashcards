@@ -38,6 +38,9 @@ DEFAULT_PREFS = {
     "repeat_until_mastered": False,
     "session_size": 20,
     "new_per_session": 5,
+    # Consent to send a typed word to kaikki.org in the Add-word form: None = not asked
+    # yet, so the page asks before the first online lookup (service.lookup).
+    "online_lookup": None,
 }
 
 # Pre-multilingual config.json files store language-coded directions. Migrated on

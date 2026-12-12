@@ -24,21 +24,29 @@ GitHub Actions on every push and published under **Releases** (newest: `Flashcar
 | **Review** | A flashcard, a multiple-choice question or a sentence to complete. Then **1–5** grades it; each button shows what it will do: the new confidence and the next review date. |
 | **Summary** | Every graded word, old → new confidence and next review. **Save to workbook** (after a backup) or **Discard**. |
 
-## Add words offline
+## Add words
 
 Open the **Add words** tab in the top bar, type a word, press **Look up**, check the fields, pick a
 topic and press **Add to workbook** (a backup is made first). Only the word and its meaning are
 required; a word with missing details gets `to complete` in its Notes column.
 
-For German, get the offline dictionary once, while online:
+Where **Look up** gets its answer:
 
-```
-flashcards dictionary
-```
+- **German, offline.** Get the offline dictionary once, while online:
 
-It downloads about 1.1 GB of Wiktionary data from [kaikki.org](https://kaikki.org) (CC BY-SA)
-and keeps a small file in `~/.flashcards`. Check what it fills in: pick the right meaning, and
-expect few examples and synonyms.
+  ```
+  flashcards dictionary
+  ```
+
+  It downloads about 1.1 GB of Wiktionary data from [kaikki.org](https://kaikki.org) (CC BY-SA)
+  and keeps a small file in `~/.flashcards`. Check what it fills in: pick the right meaning, and
+  expect few examples and synonyms.
+- **Any other workbook (e.g. English→Persian), or German without that file: online, one word at
+  a time.** The first **Look up** asks whether the app may send the typed word to kaikki.org;
+  nothing is sent before you allow it, and nothing else is ever sent. A checkbox under the search
+  box changes the answer later. For English→Persian the meaning comes from Wiktionary's Persian
+  translation where it has one (*apple* → سیب, *charm* → افسون); otherwise type it in. Same rules
+  as the Android app.
 
 If your workbook has a *Card Pool* sheet with a fixed number of slots per topic, Excel's own
 Flashcards sheet shows only that many words of a topic. This app reads all of them.

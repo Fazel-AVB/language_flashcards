@@ -47,3 +47,43 @@ def test_add_word_appends_a_row_and_keeps_the_rest(workbook_path):
         service.add_word(word)
     with pytest.raises(UserError, match="meaning"):
         service.add_word({"topic": "Verbs", "term": "x"})
+
+
+APPLE = {"word": "apple", "pos": "noun", "head_templates": [{"expansion": "apple (plural apples)"}],
+         "forms": [{"form": "apples", "tags": ["plural"]}], "sounds": [{"ipa": "/ˈæp.əl/"}],
+         "senses": [{"glosses": ["a fruit"], "examples": [{"text": "She ate an apple."}]}],
+         "translations": [{"lang": "Persian", "code": "fa", "word": "سیب"}, {"lang": "German", "code": "de", "word": "Apfel"}]}
+
+
+def test_english_persian_entry_takes_the_persian_translation():
+    s = dictionary.suggestion(APPLE, "English", "Persian")
+    assert (s["meanings"], s["forms"], s["article"], s["pronunciation"]) == (["سیب"], "apples", "", "/ˈæp.əl/")
+    assert (s["example"], s["example_native"]) == ("She ate an apple.", "")
+    assert dictionary.headword("to  admonish", "English") == "admonish"
+
+
+def test_online_lookup_asks_first_and_never_sends_without_consent(en_fa_workbook_path, monkeypatch):
+    config.set_reference_path(str(en_fa_workbook_path))
+    sent = []
+    monkeypatch.setattr(dictionary, "_http_get", lambda url: sent.append(url) or (json.dumps(APPLE) if "/apple" in url else None))
+    service = Service()
+
+    assert service.lookup("apple")["ask_online"] is True   # not asked yet: nothing sent
+    service.set_online_lookup(False)
+    assert "off" in service.lookup("apple")["note"]
+    assert sent == []
+
+    service.set_online_lookup(True)
+    r = service.lookup("apple")
+    assert r["suggestions"][0]["meanings"] == ["سیب"]
+    assert sent == ["https://kaikki.org/dictionary/English/meaning/a/ap/apple.jsonl",
+                    "https://kaikki.org/dictionary/English/meaning/A/Ap/Apple.jsonl"]
+    with pytest.raises(UserError):
+        service.set_online_lookup("yes")
+
+
+def test_german_with_offline_dictionary_stays_offline(workbook_path, monkeypatch):
+    config.set_reference_path(str(workbook_path))
+    dictionary.build([json.dumps(STIFT)], paths.dictionary_path())
+    monkeypatch.setattr(dictionary, "_http_get", lambda url: pytest.fail("went online"))
+    assert Service().lookup("der Stift")["suggestions"][0]["forms"] == "die Stifte"
