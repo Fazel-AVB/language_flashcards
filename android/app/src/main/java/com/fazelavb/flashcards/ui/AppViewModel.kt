@@ -366,12 +366,23 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
         editAdd { it.copy(saving = true) }
         viewModelScope.launch {
-            val result = withContext(Dispatchers.IO) { runCatching { repo.addWord(lw, a.topic!!, cells) } }
-            result.onSuccess { row ->
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    val row = repo.addWord(lw, a.topic!!, cells)
+                    // Re-read here, before the form opens again: a second word added while a
+                    // background reload is still running would be checked against the old file
+                    // and refused as "workbook changed". A failed re-read must not hide the add.
+                    row to runCatching { repo.load(lw.uri) }.getOrNull()
+                }
+            }
+            result.onSuccess { (row, fresh) ->
+                if (fresh != null) {
+                    loaded = fresh
+                    refreshSetup(fresh)
+                } else reload()
                 // Keep the topic: words are usually added several at a time to one sheet.
                 editAdd { AddState(topic = it.topic, online = it.online) }
                 flash("Added “${a.fields.term.trim()}” to ${a.topic}, row $row.")
-                reload()
             }.onFailure { e ->
                 editAdd { it.copy(saving = false) }
                 flash(describe(e), true)
