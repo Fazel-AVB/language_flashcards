@@ -18,7 +18,6 @@ import dataclasses
 import os
 import threading
 from dataclasses import dataclass, field
-from datetime import datetime
 
 from .models import (
     CONFIDENCE_COL_INDEX,
@@ -201,14 +200,3 @@ def _parse(path: str) -> WorkbookData:
         schedule_problems=problems,
         sheets_missing_srs_headers=missing_headers,
     )
-
-
-def describe_reference(path: str) -> str:
-    """One-line summary for the sidebar."""
-    try:
-        data = load_cards(path)
-    except WorkbookError as exc:
-        return f"unreadable ({exc})"
-    when = datetime.fromtimestamp(data.mtime).strftime("%Y-%m-%d %H:%M")
-    pair = f"{data.languages.term}/{data.languages.native}"
-    return f"{pair} - {len(data.cards)} words / {len(data.topics)} topics / modified {when}"
