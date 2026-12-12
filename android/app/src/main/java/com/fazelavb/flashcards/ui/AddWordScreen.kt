@@ -50,7 +50,6 @@ fun AddWordScreen(
     onLookup: () -> Unit,
     onPick: (Int) -> Unit,
     onAdd: () -> Unit,
-    onNoDictionaryApp: () -> Unit,
     onOnline: (allowed: Boolean, thenLookUp: Boolean) -> Unit,
     onDismissOnline: () -> Unit,
 ) {
@@ -71,7 +70,7 @@ fun AddWordScreen(
             )
             Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Gap, verticalAlignment = Alignment.CenterVertically) {
                 Button(onClick = onLookup, enabled = a.query.isNotBlank() && !a.looking) { Text("Look up") }
-                OutlinedButton(onClick = { if (!openInDictionaryApp(context, a.query.trim())) onNoDictionaryApp() },
+                OutlinedButton(onClick = { openInDictionaryApp(context, a.query.trim()) },
                     enabled = a.query.isNotBlank()) { Text("Open in dictionary app") }
                 if (a.looking) CircularProgressIndicator(Modifier.padding(start = 4.dp).padding(2.dp))
             }
@@ -165,13 +164,11 @@ private fun Field(label: String, value: String, rtl: Boolean = false, onChange: 
 /**
  * Show [word] in a dictionary app. "Process text" is what dictionary apps register for
  * text selected in other apps (GoldenDict, Google Translate, ...); a chooser lets you
- * pick one each time. Returns false if no app on the phone takes it.
+ * pick one each time. With no such app, Android's chooser says so itself.
  */
-private fun openInDictionaryApp(context: Context, word: String): Boolean {
+private fun openInDictionaryApp(context: Context, word: String) {
     val intent = Intent(Intent.ACTION_PROCESS_TEXT).setType("text/plain")
         .putExtra(Intent.EXTRA_PROCESS_TEXT, word)
         .putExtra(Intent.EXTRA_PROCESS_TEXT_READONLY, true)
-    return runCatching {
-        context.startActivity(Intent.createChooser(intent, "Look up “$word” in").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-    }.isSuccess
+    context.startActivity(Intent.createChooser(intent, "Look up “$word” in").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
 }

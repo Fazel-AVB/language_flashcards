@@ -172,7 +172,7 @@ private fun App(vm: AppViewModel, state: UiState) {
                         Stage.PROGRESS -> state.progress?.let { ProgressScreen(it) }
                         Stage.ADD -> AddWordScreen(
                             state, onEdit = vm::editAdd, onLookup = vm::lookupWord, onPick = vm::pickSuggestion,
-                            onAdd = vm::addWord, onNoDictionaryApp = { vm.flash("No dictionary app on this phone takes words from other apps.", true) },
+                            onAdd = vm::addWord,
                             onOnline = vm::setOnlineLookup, onDismissOnline = vm::dismissOnlineQuestion,
                         )
                     }
