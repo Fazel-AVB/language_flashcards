@@ -27,6 +27,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -144,7 +145,9 @@ private fun WordForm(a: AddState, state: UiState, onEdit: ((AddState) -> AddStat
         Dropdown("Topic", topics, a.topic ?: "", onPick = { t -> onEdit { it.copy(topic = t) } },
             label = { it.ifEmpty { "Pick a topic…" } })
         Muted("Only the word and its meaning are required; a word with gaps gets “to complete” in Notes.")
-        Button(onClick = onAdd, enabled = !a.saving, modifier = Modifier.padding(top = 6.dp)) {
+        // Close the keyboard first: the "Added …" snackbar appears at the bottom, behind an open keyboard.
+        val keyboard = LocalSoftwareKeyboardController.current
+        Button(onClick = { keyboard?.hide(); onAdd() }, enabled = !a.saving, modifier = Modifier.padding(top = 6.dp)) {
             Text(if (a.saving) "Adding…" else "Add to workbook")
         }
     }
