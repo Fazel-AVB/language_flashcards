@@ -212,3 +212,16 @@ def test_new_per_session_validated_and_remembered(svc):
         svc.scope({"mode": "due", "new_per_session": "many"})
     svc.start({"mode": "due", "size": 20, "new_per_session": 3})
     assert config.load_config()["prefs"]["new_per_session"] == 3
+
+
+def test_idle_exit_waits_for_an_open_session(svc):
+    from flashcards.web.launcher import IDLE_EXIT_SECONDS, _should_stop
+
+    idle = IDLE_EXIT_SECONDS + 1  # e.g. the laptop slept with the page open
+    assert not svc.has_session()
+    assert _should_stop(0, idle, svc.has_session())
+    svc.start({"mode": "mix", "size": 1})
+    assert not _should_stop(0, idle, svc.has_session())  # unsaved grades: keep running
+    svc.discard()
+    assert _should_stop(0, idle, svc.has_session())
+    assert not _should_stop(0, IDLE_EXIT_SECONDS - 1, False)

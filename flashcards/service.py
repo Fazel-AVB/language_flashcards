@@ -357,6 +357,10 @@ class Service:
         except WorkbookError as exc:
             raise UserError(str(exc)) from exc
 
+    def has_session(self) -> bool:
+        """A session (finished or not) holds grades that exist only in memory until Save."""
+        return self._session is not None
+
     def _active(self) -> ReviewSession:
         if self._session is None:
             raise UserError("No session in progress.")

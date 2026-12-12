@@ -9,7 +9,8 @@ Lifecycle, since there may be no console window to close:
 - the page's "Quit" button stops the server;
 - the server also stops by itself when no page has contacted it for
   IDLE_EXIT_SECONDS, so closing the browser tab doesn't leave an invisible
-  process behind.
+  process behind; never while a review session is open (its grades exist only
+  in memory until Save; see _should_stop).
 Same design as time_tracker's tracker/web/launcher.py.
 """
 
@@ -33,6 +34,15 @@ DEFAULT_PORT = 8767
 # slow timers in background tabs to at most about once a minute, so 10 min
 # without any request means no tab is open (or the laptop was asleep).
 IDLE_EXIT_SECONDS = 600
+
+
+def _should_stop(last_seen: float, now: float, has_session: bool) -> bool:
+    """Idle long enough to exit, and nothing would be lost by exiting.
+
+    An open session lives only in memory (service.Service): stopping would throw
+    away its unsaved grades, e.g. after the laptop slept with the summary open.
+    """
+    return now - last_seen > IDLE_EXIT_SECONDS and not has_session
 
 
 def _existing_app(port: int) -> bool:
@@ -107,7 +117,8 @@ def main(port: int = DEFAULT_PORT, open_browser: bool = True) -> None:
     def stop() -> None:
         threading.Thread(target=server.shutdown, daemon=True).start()
 
-    app = create_app(Service(), token, hosts, on_quit=stop, notice=notice)
+    service = Service()
+    app = create_app(service, token, hosts, on_quit=stop, notice=notice)
     # 127.0.0.1, never 0.0.0.0: only programs on this computer can connect.
     server = make_server("127.0.0.1", port, app, threaded=True)
     state = app.extensions["flashcards"]
@@ -115,7 +126,7 @@ def main(port: int = DEFAULT_PORT, open_browser: bool = True) -> None:
     def watchdog() -> None:
         while True:
             time.sleep(30)
-            if time.time() - state["last_seen"] > IDLE_EXIT_SECONDS:
+            if _should_stop(state["last_seen"], time.time(), service.has_session()):
                 print("No open page for a while; stopping.")
                 stop()
                 return
