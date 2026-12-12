@@ -342,7 +342,7 @@ function renderAdd(o) {
     if (r.suggestions.length > 1) {
       body.append(h("div", { class: "row" }, r.suggestions.map((s, i) => h("button", { class: `btn small${i === draft.picked ? " primary" : ""}`,
         onclick: () => { draft.picked = i; fill(s); render(); } },
-        `${s.article !== "—" && s.word_type === "Noun" ? `${s.article} ` : ""}${s.term} · ${s.word_type}: ${s.meanings[0].slice(0, 30)}`))));
+        `${s.article && s.article !== "—" && s.word_type === "Noun" ? `${s.article} ` : ""}${s.term} · ${s.word_type}${s.meanings.length ? `: ${s.meanings[0].slice(0, 30)}` : ""}`))));
     }
     if (draft.meanings.length > 1) {
       body.append(h("p", { class: "muted" }, "Other meanings (click to use):"), h("div", { class: "row" }, draft.meanings.map((m) =>
