@@ -7,8 +7,8 @@ import org.junit.Test
 /*
  * kaikki_sample.jsonl: real kaikki.org entries (English Wiktionary, CC BY-SA 4.0) for
  * Haus, gehen, schnell, apple, admonish and clemency, cut down to the fields the parser
- * reads. The German expectations are what the desktop's dictionary.py suggestion()
- * returns for the same lines, so the two apps fill the form identically.
+ * reads. tests/test_add_word.py (desktop) asserts the same values on the same file,
+ * so the two ports can't drift apart: change an expectation here, change it there.
  */
 class DictionaryTest {
     private val de = LanguagePair("German", "English")

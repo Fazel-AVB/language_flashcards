@@ -1,6 +1,7 @@
 """Add a word: dictionary entry -> form fields -> a new row in the workbook."""
 
 import json
+from pathlib import Path
 
 import openpyxl
 import pytest
@@ -87,3 +88,40 @@ def test_german_with_offline_dictionary_stays_offline(workbook_path, monkeypatch
     dictionary.build([json.dumps(STIFT)], paths.dictionary_path())
     monkeypatch.setattr(dictionary, "_http_get", lambda url: pytest.fail("went online"))
     assert Service().lookup("der Stift")["suggestions"][0]["forms"] == "die Stifte"
+
+
+# The Android tests' sample of real kaikki.org entries (CC BY-SA). The values below are
+# the ones android/.../core/DictionaryTest.kt asserts: both ports must fill the form
+# the same way, so a rule changed in one app only fails one of the two tests.
+SAMPLE = Path(__file__).resolve().parent.parent / "android/app/src/test/resources/kaikki_sample.jsonl"
+
+
+def _parse(word, term_lang, native_lang):
+    pages = [line for line in SAMPLE.read_text(encoding="utf-8").splitlines() if json.loads(line)["word"] == word]
+    # Only the typed capitalisation has a page here, as the Kotlin test feeds it.
+    return dictionary.lookup_online(word, term_lang, native_lang,
+                                    fetch=lambda url: "\n".join(pages) if url.endswith(f"/{word}.jsonl") else None)
+
+
+def test_same_results_as_the_android_port():
+    haus = _parse("Haus", "German", "English")[0]
+    assert {k: haus[k] for k in ("term", "word_type", "article", "forms", "pronunciation", "meanings",
+                                  "example", "example_native", "synonyms", "inflected")} == {
+        "term": "Haus", "word_type": "Noun", "article": "das", "forms": "die Häuser", "pronunciation": "[haʊ̯s]",
+        "meanings": ["house, building", "home (in various phrases)", "theatre"],
+        "example": "Dann gingen wir nach Hause", "example_native": "Then we went home.",
+        "synonyms": "Zuhause, Heimat", "inflected": False}
+
+    gehen = _parse("gehen", "German", "English")[0]
+    assert (gehen["word_type"], gehen["article"], gehen["forms"], gehen["meanings"][0]) == \
+        ("Verb (strong)", "sein", "geht – ging – ist gegangen", "to go, to walk")
+    schnell = _parse("schnell", "German", "English")
+    assert [s["word_type"] for s in schnell] == ["Adjective", "Adverb"]
+    assert (schnell[0]["forms"], schnell[1]["forms"]) == ("schneller – am schnellsten", "—")
+
+    apple = next(s for s in _parse("apple", "English", "Persian") if s["word_type"] == "Noun")
+    assert (apple["forms"], apple["article"], apple["meanings"], apple["pronunciation"]) == \
+        ("apples", "", ["سیب"], "/ˈæpəl/")
+    admonish = _parse("admonish", "English", "Persian")[0]
+    assert (admonish["forms"], admonish["meanings"]) == ("admonish – admonished – admonished", [])
+    assert _parse("clemency", "English", "Persian")[0]["forms"] == "clemencies"
