@@ -11,7 +11,7 @@ import java.time.LocalDate
 
 /*
  * The app's own history, for the Progress screen, in its private storage on
- * the phone (no other app can read it, and the app has no internet access):
+ * the phone (no other app can read it, and it is never sent anywhere):
  *
  *   history.json  one entry per finished session (saved or discarded)
  *   usage.json    seconds the app was open, per day

@@ -1,7 +1,8 @@
 # Language Flashcards
 
 Review the vocabulary in your own Excel workbook with spaced repetition (FSRS, the algorithm
-Anki uses), in your browser, entirely on your computer. Your grades are written back into the
+Anki uses), in your browser, on your computer: only *Look up* when adding a word goes online, and
+only after you allow it. Your grades are written back into the
 same workbook, only after you confirm, so the workbook stays the one place your vocabulary lives.
 
 Works for **any language pair**. Each workbook declares its pair in its header row, so the same
@@ -372,7 +373,7 @@ flashcards/
   session.py              deck building and ReviewSession (first pass, repeats, grading)
   exercises.py            the exercises (choice, blank, type the word, listening, scramble, article, forms)
   writeback.py            surgical cell writes into the .xlsx
-  dictionary.py           the offline German dictionary behind "Add a word"
+  dictionary.py           the lookup behind "Add a word" (offline German file, or one word online)
   config.py               the workbook path and your deck preferences
   paths.py                where settings, backups and the review log live (~/.flashcards)
   service.py              what each button does (used by the web app, unit-tested)
