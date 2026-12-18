@@ -41,6 +41,16 @@ to the phone and choose the copy.
 An unfinished session survives the app being closed or stopped by Android in the background:
 it continues where you left it, as long as the workbook hasn't changed.
 
+### Several languages
+
+Keep one workbook per language and add each once: **Workbook → Add workbook…**, or tap the title
+at the top (*German Flashcards ▾*) and choose **Add another workbook…**. The title then switches
+between them in one tap, as the desktop app's top-bar menu does. Each workbook keeps its own
+progress (in the file) and its own topics, mode, exercise and direction; session size and the
+other settings are shared. Switching is only offered on the start screen, because a session's
+grades belong to its workbook until Save or Discard. **Remove** in the Workbook panel takes a
+workbook off the list without touching the file.
+
 ## Progress
 
 The chart button on the start screen opens **Your progress**. It is all worked out on the phone:
@@ -132,6 +142,7 @@ app/src/main/java/com/fazelavb/flashcards/
     Srs.kt         schedule <-> columns M..R, due status            (srs.py)
     Xlsx.kt        a small read-only .xlsx reader                   (openpyxl's part)
     Workbook.kt    topic sheets -> cards                            (workbook.py)
+    Workbooks.kt   the list of workbooks, per-workbook deck settings (config.py)
     Writeback.kt   surgical cell edits in the .xlsx                 (writeback.py)
     Exercises.kt   the exercises and answer checking               (exercises.py)
     Session.kt     deck building, the review session               (session.py)

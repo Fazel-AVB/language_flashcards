@@ -116,6 +116,10 @@ def create_app(
     def set_reference():
         return jsonify(service.set_reference(str(body().get("path", ""))))
 
+    @app.delete("/api/workbooks")
+    def forget_workbook():
+        return jsonify(service.forget_workbook(str(body().get("path", ""))))
+
     @app.post("/api/browse")
     def browse_():
         return jsonify(path=browse())

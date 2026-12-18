@@ -226,9 +226,7 @@ function render() {
   const pair = state.overview?.languages;
   document.getElementById("brand-name").textContent = pair ? `${pair.term} Flashcards` : "Flashcards";
   document.title = pair ? `${pair.term} Flashcards` : "Flashcards";
-  const chip = document.getElementById("pair");
-  chip.hidden = !pair;
-  if (pair) chip.textContent = `${pair.term} → ${pair.native}`;
+  renderWorkbookPicker(state.overview);
 
   for (const b of document.querySelectorAll("[data-tab]")) b.setAttribute("aria-pressed", String(b.dataset.tab === state.tab));
   const root = document.getElementById("view");
@@ -238,6 +236,71 @@ function render() {
   else if (stage === "summary") root.replaceChildren(renderSummary(state.view));
   else if (stage === "saved") root.replaceChildren(renderSaved(state.view));
   else root.replaceChildren(renderSetup(state.overview));
+}
+
+// ---------------------------------------------------------------------------
+// workbooks (one per language): switch, add, forget
+// ---------------------------------------------------------------------------
+
+// A session's grades live in memory until Save, and belong to its workbook:
+// service.set_reference refuses to switch while one exists, so say so up front.
+function sessionHoldsWorkbook() { return ["review", "summary"].includes(state.view?.stage); }
+
+const ADD_WORKBOOK = "\u0000add";  // a value no file path can have
+
+// Labels are the language pair; two workbooks with the same pair also show the file name.
+function workbookLabel(w, all) {
+  const twins = all.filter((x) => x.label === w.label).length > 1;
+  return `${w.label}${twins ? ` · ${w.name}` : ""}${w.missing ? " (missing)" : ""}`;
+}
+
+function renderWorkbookPicker(o) {
+  const pick = document.getElementById("workbook-pick");
+  const books = o?.workbooks || [];
+  pick.hidden = !books.length;
+  if (!books.length) return;
+  const busy = sessionHoldsWorkbook();
+  pick.disabled = busy;
+  pick.title = busy ? "Save or discard this session to switch workbooks" : "Switch workbook (language)";
+  pick.replaceChildren(
+    ...books.map((w) => h("option", { value: w.path, disabled: w.missing && !w.active, selected: w.active }, workbookLabel(w, books))),
+    h("option", { value: ADD_WORKBOOK }, "Add another workbook…"));
+  // The select shows the active entry again after an action, whatever its outcome.
+  pick.onchange = async () => {
+    const value = pick.value;
+    pick.value = books.find((w) => w.active)?.path ?? "";
+    if (value === ADD_WORKBOOK) await browseWorkbook();
+    else await useWorkbook(value);
+  };
+}
+
+async function useWorkbook(path) {
+  await safely(async () => {
+    state.overview = await api("PUT", "/api/reference", { path });
+    // Deck settings are per workbook (config.WORKBOOK_PREF_KEYS): reseed the form from them.
+    state.form = null;
+    Object.assign(draft, { query: "", result: null, fields: {}, topic: "" });
+    await load();
+    const pair = state.overview.languages;
+    flash(pair ? `Now reviewing ${pair.term} → ${pair.native}.` : "Workbook set.", "ok");
+  });
+}
+
+async function browseWorkbook() {
+  await safely(async () => {
+    const r = await api("POST", "/api/browse");
+    if (r.path) await useWorkbook(r.path);
+    else flash("No file chosen. You can also paste the full path under Workbook on the Review tab.");
+  });
+}
+
+async function forgetWorkbook(w) {
+  if (!confirm(`Remove ${w.label} from the list?\n\nThe file itself and its progress are not changed: ${w.path}`)) return;
+  await safely(async () => {
+    state.overview = await api("DELETE", "/api/workbooks", { path: w.path });
+    if (w.active) state.form = null;
+    await load();
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -503,30 +566,27 @@ function speechPanel(o) {
 
 function referencePanel(o, open) {
   const input = h("input", { type: "text", placeholder: "C:\\Users\\you\\OneDrive\\German_learning.xlsx", value: "" });
-  const use = async (path) => {
-    await safely(async () => {
-      state.overview = await api("PUT", "/api/reference", { path });
-      state.form = null;
-      await load();
-      flash("Workbook set.", "ok");
-    });
-  };
-  const browse = async () => {
-    await safely(async () => {
-      const r = await api("POST", "/api/browse");
-      if (r.path) await use(r.path);
-      else flash("No file chosen. You can also paste the full path.");
-    });
-  };
+  const books = o.workbooks || [];
+  const busy = sessionHoldsWorkbook();
+  const list = books.length > 1 || books.some((w) => !w.active) ? h("table", { class: "workbooks" },
+    h("tbody", {}, books.map((w) => h("tr", {},
+      h("td", {}, h("b", {}, workbookLabel(w, books)), h("div", { class: "muted" }, h("code", {}, w.path))),
+      h("td", { class: "actions" },
+        w.active ? h("span", { class: "chip due" }, "in use")
+          : h("button", { class: "btn small", disabled: w.missing || busy, onclick: () => useWorkbook(w.path) }, "Use"),
+        h("button", { class: "btn ghost small", disabled: w.active && busy, onclick: () => forgetWorkbook(w) }, "Remove")))))) : null;
   return h("details", { class: "panel", open },
     h("summary", {}, o.reference ? "Workbook" : "Choose your workbook"),
     h("div", { class: "body" },
       o.reference ? h("p", {}, h("code", {}, o.reference), h("span", { class: "muted" }, `  · modified ${o.modified || "?"}`)) : null,
+      list,
+      books.length ? h("p", { class: "muted" }, "Have one workbook per language? Add each one: the list at the top switches between them, ",
+        "and each keeps its own progress and deck settings.") : null,
       h("div", { class: "row" },
-        h("button", { class: "btn", onclick: browse }, "Browse…"),
+        h("button", { class: "btn", onclick: browseWorkbook }, books.length ? "Add workbook…" : "Browse…"),
         h("div", { class: "grow" }, input),
-        h("button", { class: "btn primary", onclick: () => use(input.value) }, "Use this file")),
-      h("p", { class: "muted" }, "The app edits this file in place (columns L–R only) and saves a backup to ",
+        h("button", { class: "btn primary", onclick: () => useWorkbook(input.value) }, "Use this file")),
+      h("p", { class: "muted" }, "The app edits these files in place (columns L–R only) and saves a backup to ",
         h("code", {}, `${o.data_folder}/backups`), " before every change.")));
 }
 

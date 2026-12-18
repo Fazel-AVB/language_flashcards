@@ -6,7 +6,8 @@ only after you allow it. Your grades are written back into the
 same workbook, only after you confirm, so the workbook stays the one place your vocabulary lives.
 
 Works for **any language pair**. Each workbook declares its pair in its header row, so the same
-app drills German→English and English→Persian with no setting. See
+app drills German→English and English→Persian with no setting. Keep one workbook per language
+and switch between them from the top bar ([Several languages](#several-languages)). See
 [What the workbook needs](#what-the-workbook-needs).
 
 ![How Flashcards works: the desktop icon starts a local server and opens the page; the page's Start, Review and Summary screens talk to the server, which on Save writes the confidence and FSRS schedule into columns L to R of your workbook after a backup to ~/.flashcards; code updates come from GitHub with git pull and never touch your files](docs/architecture.svg)
@@ -132,6 +133,21 @@ soon.
 Keyboard on the Review screen: **Space** / **Enter** show the answer, **1–5** grade, **S** skips,
 **P** pronounces the word. In exercises: **1–4** pick an option, **Enter** checks a typed answer
 and then takes the proposed grade.
+
+### Several languages
+
+Keep one workbook per language (e.g. `German_learning.xlsx` and
+`English_Vocabulary_By_Topic_v2.xlsx`). Add each once: **Workbook → Add workbook…**, the
+**Add another workbook…** entry of the menu next to the app's name, or `flashcards use FILE`.
+That menu then switches between them in one click. Each entry is named by its language pair, and
+by its file name too if two workbooks have the same pair.
+
+- **Progress** stays in each workbook (columns L–R), so switching loses nothing.
+- **Deck settings** (topics, mode, exercise, direction) are kept per workbook; session size,
+  order and the other settings are shared.
+- **Switching waits for Save or Discard**: a session's grades belong to the workbook it started
+  on.
+- **Remove** in the Workbook panel only takes a workbook off the list; the file is not touched.
 
 ### Exercises
 
@@ -347,7 +363,7 @@ Windows locks it: close it there and press Save again; your session waits.
 ```
 flashcards                    open the app (same as double-clicking the icon)
 flashcards gui --port 8800    use another port; --no-browser to not open a tab
-flashcards use FILE           set the vocabulary workbook
+flashcards use FILE           set the vocabulary workbook (and add it to the list to switch between)
 flashcards due                how many words are due now
 flashcards dictionary         download the offline German dictionary
 flashcards where              where the workbook, settings, backups and review log are

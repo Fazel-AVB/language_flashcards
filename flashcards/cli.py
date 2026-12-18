@@ -16,6 +16,7 @@ keeps the dependency list to what the app itself needs.
 from __future__ import annotations
 
 import argparse
+import os
 import sys
 
 from . import __version__, config, paths
@@ -45,6 +46,10 @@ def _where(_args) -> None:
     ref = config.load_config()["reference_path"]
     print(f"Workbook:       {ref or '(not set: run `flashcards use FILE` or pick it in the app)'}"
           f"{'' if not ref or config.get_reference_path() else '  (missing!)'}")
+    others = [w["path"] for w in config.load_config()["workbooks"]
+              if not ref or config.workbook_key(w["path"]) != config.workbook_key(ref)]
+    for other in others:
+        print(f"Also remembered: {other}{'' if os.path.isfile(other) else '  (missing!)'}")
     print(f"Data folder:    {paths.home()}")
     print(f"Backups:        {paths.backup_dir()}")
     print(f"Review log:     {paths.reviews_path()}")
@@ -56,7 +61,8 @@ def _use(args) -> None:
     except ValueError as e:
         print(e, file=sys.stderr)
         sys.exit(1)
-    print(f"Reviewing {path} from now on. Restart the app if it is open.")
+    print(f"Reviewing {path} from now on (added to the workbooks you can switch between in the app). "
+          "Restart the app if it is open.")
 
 
 def _dictionary(args) -> None:

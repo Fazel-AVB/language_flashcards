@@ -78,7 +78,7 @@ class Service:
         prefs = cfg["prefs"]
         ref = config.get_reference_path()
         out: dict = {"reference": ref, "stored_reference": cfg["reference_path"], "prefs": prefs,
-                     "data_folder": str(paths.home())}
+                     "data_folder": str(paths.home()), "workbooks": _workbooks_view(cfg)}
         if not ref:
             return out
         try:
@@ -86,6 +86,11 @@ class Service:
         except WorkbookError as exc:
             out["error"] = str(exc)
             return out
+        label = config.workbook_label(data)
+        if any(w["active"] and w["label"] != label for w in out["workbooks"]):
+            # A1/B1 edited in Excel, or a list migrated from a version without labels.
+            config.set_label(ref, label)
+            out["workbooks"] = _workbooks_view(config.load_config())
 
         now = self._now()
         threshold = int(prefs["difficult_threshold"])
@@ -129,6 +134,16 @@ class Service:
                 config.set_reference_path(path or "")
             except ValueError as exc:
                 raise UserError(str(exc)) from exc
+            self._saved = None
+        return self.overview()
+
+    def forget_workbook(self, path: str) -> dict:
+        """Remove a workbook from the picker; the file and its progress stay as they are."""
+        with self._lock:
+            active = config.get_reference_path()
+            if self._session is not None and active and config.workbook_key(active) == config.workbook_key(path or ""):
+                raise UserError("Finish or discard the current session before removing this workbook.")
+            config.forget_workbook(path or "")
             self._saved = None
         return self.overview()
 
@@ -599,6 +614,24 @@ def _append_review_log(data: WorkbookData, session: ReviewSession) -> None:
                 "" if e.confidence_before is None else e.confidence_before, e.confidence_after,
                 "" if e.due_after is None else srs.format_time(e.due_after),
             ])
+
+
+def _workbooks_view(cfg: dict) -> list[dict]:
+    """The picker's entries: every remembered workbook, which one is active, which are gone."""
+    active = config.workbook_key(cfg["reference_path"]) if cfg["reference_path"] else None
+    out = []
+    for entry in cfg["workbooks"]:
+        name = os.path.basename(entry["path"])
+        out.append({
+            "path": entry["path"],
+            "name": name,
+            # No label yet: remembered by a version that did not store one; the
+            # overview fills it in once the workbook is opened.
+            "label": entry.get("label") or name,
+            "active": config.workbook_key(entry["path"]) == active,
+            "missing": not os.path.isfile(entry["path"]),
+        })
+    return out
 
 
 def browse_for_file() -> str | None:

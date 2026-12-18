@@ -1,5 +1,6 @@
 package com.fazelavb.flashcards.ui
 
+import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -13,7 +14,9 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.imePadding
@@ -22,11 +25,13 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -47,10 +52,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.fazelavb.flashcards.core.WorkbookEntry
 import com.fazelavb.flashcards.data.ThemeChoice
 
 class MainActivity : ComponentActivity() {
@@ -116,7 +123,14 @@ private fun App(vm: AppViewModel, state: UiState) {
             TopAppBar(
                 title = {
                     val pair = state.overview?.languages
-                    Text(if (state.stage == Stage.PROGRESS) "Your progress" else if (state.stage == Stage.ADD) "Add a word" else if (pair != null) "${pair.term} Flashcards" else "Flashcards", maxLines = 1)
+                    val title = if (state.stage == Stage.PROGRESS) "Your progress" else if (state.stage == Stage.ADD) "Add a word" else if (pair != null) "${pair.term} Flashcards" else "Flashcards"
+                    // Only on the start screen: a session's grades belong to its workbook until Save or Discard.
+                    if (state.stage == Stage.SETUP && state.workbooks.isNotEmpty()) {
+                        WorkbookMenu(title, state.workbooks, onSwitch = { vm.chooseWorkbook(Uri.parse(it)) },
+                            onAdd = { picker.launch(XLSX_TYPES) })
+                    } else {
+                        Text(title, maxLines = 1)
+                    }
                 },
                 navigationIcon = {
                     if (state.stage == Stage.PROGRESS) IconButton(onClick = vm::closeProgress) {
@@ -150,6 +164,8 @@ private fun App(vm: AppViewModel, state: UiState) {
                         Stage.SETUP -> SetupScreen(
                             state, vm.speaker, speechRevision,
                             onPickWorkbook = { picker.launch(XLSX_TYPES) },
+                            onSwitchWorkbook = { vm.chooseWorkbook(Uri.parse(it)) },
+                            onRemoveWorkbook = { vm.removeWorkbook(Uri.parse(it)) },
                             onDeck = vm::updateDeck, onStart = vm::start,
                             onAutoSpeak = vm::setAutoSpeak, onOnlineVoices = vm::setOnlineVoices,
                             onReload = { vm.reload() },
@@ -195,6 +211,34 @@ private fun App(vm: AppViewModel, state: UiState) {
         confirmButton = { TextButton(onClick = { confirmDiscard = false; vm.discard() }) { Text("Discard") } },
         dismissButton = { TextButton(onClick = { confirmDiscard = false }) { Text("Cancel") } },
     )
+}
+
+/** The title, tappable: switch to another workbook (language) or add one. */
+@Composable
+private fun WorkbookMenu(title: String, workbooks: List<WorkbookEntry>, onSwitch: (String) -> Unit, onAdd: () -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        Row(verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.clickable(onClickLabel = "Switch workbook") { open = true }) {
+            Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+            Icon(Icons.Filled.ArrowDropDown, contentDescription = null)
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            workbooks.forEach { w ->
+                DropdownMenuItem(
+                    text = { Text(w.title) },
+                    leadingIcon = { RadioButton(selected = w.active, onClick = null) },
+                    onClick = { open = false; if (!w.active) onSwitch(w.uri) },
+                )
+            }
+            HorizontalDivider()
+            DropdownMenuItem(
+                text = { Text("Add another workbook…") },
+                leadingIcon = { Icon(Icons.Filled.Add, contentDescription = null) },
+                onClick = { open = false; onAdd() },
+            )
+        }
+    }
 }
 
 @Composable

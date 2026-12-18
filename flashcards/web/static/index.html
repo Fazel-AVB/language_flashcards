@@ -17,7 +17,8 @@
     <div class="brand">
       <img src="/static/logo.svg" alt="" class="logo">
       <span id="brand-name">Flashcards</span>
-      <span id="pair" class="chip" hidden></span>
+      <!-- Filled by app.js render(): one entry per remembered workbook (service._workbooks_view). -->
+      <select id="workbook-pick" title="Switch workbook (language)" aria-label="Workbook" hidden></select>
     </div>
     <nav class="seg tabs" aria-label="Page">
       <button type="button" data-tab="review" aria-pressed="true">Review</button>

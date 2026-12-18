@@ -113,3 +113,12 @@ def test_quit_calls_back():
     c = make_client(create_app(Service(), TOKEN, {HOST}, on_quit=called.set))
     assert c.post("/api/quit", headers={TOKEN_HEADER: TOKEN}).status_code == 200
     assert called.wait(2)
+
+
+def test_switch_and_remove_workbooks(client, workbook_path, en_fa_workbook_path):
+    call(client, "PUT", "/api/reference", {"path": str(workbook_path)})
+    o = call(client, "PUT", "/api/reference", {"path": str(en_fa_workbook_path)}).get_json()
+    assert [w["active"] for w in o["workbooks"]] == [False, True]
+    o = call(client, "DELETE", "/api/workbooks", {"path": str(en_fa_workbook_path)}).get_json()
+    assert o["reference"] == str(workbook_path) and len(o["workbooks"]) == 1
+    assert client.open("/api/workbooks", method="DELETE", json={"path": str(workbook_path)}).status_code == 403

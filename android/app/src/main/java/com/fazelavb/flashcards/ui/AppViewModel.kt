@@ -23,6 +23,8 @@ import com.fazelavb.flashcards.core.AddWord
 import com.fazelavb.flashcards.core.Dictionary
 import com.fazelavb.flashcards.core.Suggestion
 import com.fazelavb.flashcards.core.WordFields
+import com.fazelavb.flashcards.core.WorkbookEntry
+import com.fazelavb.flashcards.core.Workbooks
 import com.fazelavb.flashcards.data.DictionaryClient
 import com.fazelavb.flashcards.data.LoadedWorkbook
 import com.fazelavb.flashcards.data.Prefs
@@ -85,6 +87,8 @@ data class UiState(
     val stage: Stage = Stage.LOADING,
     val workbookName: String? = null,
     val hasWorkbook: Boolean = false,
+    /** Every workbook opened so far (one per language, typically), for the switch menu. */
+    val workbooks: List<WorkbookEntry> = emptyList(),
     val loadError: String? = null,
     val overview: Overview? = null,
     val deck: DeckOptions = DeckOptions(),
@@ -117,7 +121,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private var session: ReviewSession? = null
 
     private val _state = MutableStateFlow(
-        UiState(deck = prefs.deck, theme = prefs.theme, autoSpeak = prefs.autoSpeak, onlineVoices = prefs.onlineVoices),
+        UiState(deck = prefs.deck(prefs.workbookUri), theme = prefs.theme, autoSpeak = prefs.autoSpeak, onlineVoices = prefs.onlineVoices),
     )
     val state: StateFlow<UiState> = _state
 
@@ -136,7 +140,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (session != null && !resume) return  // never swap the file under a running session
         val uri = prefs.workbookUri
         if (uri == null) {
-            _state.update { it.copy(stage = Stage.SETUP, hasWorkbook = false, overview = null, loadError = null) }
+            _state.update { it.copy(stage = Stage.SETUP, hasWorkbook = false, overview = null, loadError = null, workbookName = null) }
+            publishWorkbooks()
             return
         }
         _state.update { it.copy(busy = true) }
@@ -153,28 +158,57 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     it.copy(stage = if (session == null) Stage.SETUP else it.stage, hasWorkbook = true, overview = null,
                         loadError = describe(e), busy = false, workbookName = repo.displayName(uri))
                 }
+                // The menu still lists it, so you can switch to another or remove this one.
+                publishWorkbooks()
             }
         }
     }
 
+    /**
+     * Open a workbook, picked new or chosen from the menu, and make it the one in use.
+     * Earlier ones stay remembered (and readable: their permission is kept), so the menu
+     * switches back in one tap. Each keeps its own topics, mode, exercise and direction.
+     */
     fun chooseWorkbook(uri: Uri) {
+        // A session's grades belong to the workbook it started on (they are written there on Save).
         if (session != null) return flash("Finish or discard the current session before changing the workbook.", true)
         viewModelScope.launch {
             val result = withContext(Dispatchers.IO) { runCatching { repo.load(uri) } }
             result.mapCatching { lw ->
-                prefs.workbookUri?.takeIf { it != uri }?.let(repo::forget)
                 repo.remember(uri)
                 prefs.workbookUri = uri
                 loaded = lw
-                // Topics of the previous workbook mean nothing in this one.
-                updateDeck(prefs.deck.copy(topics = emptyList()))
+                _state.update { it.copy(deck = prefs.deck(uri)) }
                 refreshSetup(lw)
-                flash("Workbook set: ${lw.name}")
+                flash("Now reviewing ${Workbooks.label(lw.data.languages)}")
             }.onFailure { e -> flash(describe(e), true) }
         }
     }
 
+    /** Take a workbook off the menu. The file and its progress are not touched. */
+    fun removeWorkbook(uri: Uri) {
+        val active = prefs.workbookUri
+        if (session != null && uri == active) return flash("Finish or discard the current session before removing this workbook.", true)
+        val left = Workbooks.remove(prefs.workbooks, uri.toString())
+        prefs.workbooks = left
+        prefs.forgetDeck(uri)
+        repo.forget(uri)
+        val next = Workbooks.activeAfterRemove(left, active?.toString(), uri.toString())
+        if (next == active?.toString()) return publishWorkbooks()
+        prefs.workbookUri = next?.let(Uri::parse)
+        loaded = null
+        _state.update { it.copy(deck = prefs.deck(prefs.workbookUri), overview = null, scope = null) }
+        reload()
+    }
+
+    private fun publishWorkbooks() =
+        _state.update { it.copy(workbooks = Workbooks.entries(prefs.workbooks, prefs.workbookUri?.toString())) }
+
     private fun refreshSetup(lw: LoadedWorkbook) {
+        // Added on first open, label refreshed on every load (A1/B1 may have been edited,
+        // and a list carried over from 0.1.x has no labels yet).
+        prefs.workbooks = Workbooks.remember(prefs.workbooks, lw.uri.toString(), lw.name, Workbooks.label(lw.data.languages))
+        publishWorkbooks()
         val known = lw.data.topics.toSet()
         val deck = _state.value.deck.let { d -> d.copy(topics = d.topics.filter { it in known }) }
         _state.update {
@@ -203,7 +237,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     // ------------------------------------------------------------------ deck settings
 
     fun updateDeck(deck: DeckOptions) {
-        prefs.deck = deck
+        prefs.saveDeck(prefs.workbookUri, deck)
         val data = loaded?.data
         _state.update {
             it.copy(

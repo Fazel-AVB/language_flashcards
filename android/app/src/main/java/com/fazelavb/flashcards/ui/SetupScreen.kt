@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenuItem
@@ -51,6 +52,7 @@ import com.fazelavb.flashcards.core.MAX_SESSION_SIZE
 import com.fazelavb.flashcards.core.Mode
 import com.fazelavb.flashcards.core.Order
 import com.fazelavb.flashcards.core.Overview
+import com.fazelavb.flashcards.core.WorkbookEntry
 import com.fazelavb.flashcards.speech.Speaker
 
 @Composable
@@ -59,6 +61,8 @@ fun SetupScreen(
     speaker: Speaker,
     speechRevision: Int,
     onPickWorkbook: () -> Unit,
+    onSwitchWorkbook: (String) -> Unit,
+    onRemoveWorkbook: (String) -> Unit,
     onDeck: (DeckOptions) -> Unit,
     onStart: () -> Unit,
     onAutoSpeak: (Boolean) -> Unit,
@@ -76,7 +80,7 @@ fun SetupScreen(
             !state.hasWorkbook -> Welcome(onPickWorkbook)
             o == null -> {
                 state.loadError?.let { Message(MsgKind.ERR) { Text(it) } }
-                WorkbookPanel(state, open = true, onPickWorkbook, onReload)
+                WorkbookPanel(state, open = true, onPickWorkbook, onReload, onSwitchWorkbook, onRemoveWorkbook)
             }
             else -> {
                 if (o.scheduleProblems.isNotEmpty()) Message(MsgKind.WARN) {
@@ -90,7 +94,7 @@ fun SetupScreen(
                 DeckForm(state, o, speaker, speechRevision, onDeck, onStart)
                 TopicTable(o)
                 SpeechPanel(state, o, speaker, speechRevision, onAutoSpeak, onOnlineVoices, onInstallVoices, onSpeechSettings)
-                WorkbookPanel(state, open = false, onPickWorkbook, onReload)
+                WorkbookPanel(state, open = false, onPickWorkbook, onReload, onSwitchWorkbook, onRemoveWorkbook)
             }
         }
         Spacer(Modifier.height(24.dp))
@@ -331,7 +335,15 @@ private fun SpeechPanel(
 }
 
 @Composable
-private fun WorkbookPanel(state: UiState, open: Boolean, onPick: () -> Unit, onReload: () -> Unit) {
+private fun WorkbookPanel(
+    state: UiState,
+    open: Boolean,
+    onPick: () -> Unit,
+    onReload: () -> Unit,
+    onSwitch: (String) -> Unit,
+    onRemove: (String) -> Unit,
+) {
+    var removing by remember { mutableStateOf<WorkbookEntry?>(null) }
     Expandable("Workbook", initiallyOpen = open) {
         state.workbookName?.let { Text(it, style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold)) }
         state.overview?.let { Muted("${it.languages.term} → ${it.languages.native} · ${it.words} words in ${it.topics.size} topics") }
@@ -339,8 +351,33 @@ private fun WorkbookPanel(state: UiState, open: Boolean, onPick: () -> Unit, onR
         Muted("Save writes your grades into this file (columns L–R only), after keeping a backup copy inside the app " +
             "(${state.backups} so far; the newest 50 are kept). Edited the file elsewhere? Reload it.")
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 10.dp)) {
-            FilledTonalButton(onClick = onPick) { Text("Choose another…") }
+            FilledTonalButton(onClick = onPick) { Text("Add workbook…") }
             OutlinedButton(onClick = onReload) { Text("Reload") }
         }
+        if (state.workbooks.size > 1 || state.workbooks.any { !it.active }) {
+            HorizontalDivider(Modifier.padding(vertical = 10.dp))
+            Muted("Your workbooks. Each keeps its own progress and deck settings; the title at the top switches between them.")
+            state.workbooks.forEach { w ->
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(top = 4.dp)) {
+                    Text(w.title, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
+                        fontWeight = if (w.active) FontWeight.SemiBold else FontWeight.Normal)
+                    if (w.active) Muted("in use", Modifier.padding(horizontal = 8.dp))
+                    else TextButton(onClick = { onSwitch(w.uri) }) { Text("Use") }
+                    TextButton(onClick = { removing = w }) { Text("Remove") }
+                }
+            }
+        } else {
+            Muted("Learning another language too? Add its workbook: you can then switch between them from the title at the top.",
+                Modifier.padding(top = 8.dp))
+        }
+    }
+    removing?.let { w ->
+        AlertDialog(
+            onDismissRequest = { removing = null },
+            title = { Text("Remove ${w.title}?") },
+            text = { Text("It is taken off this list only. The file and the progress saved in it stay as they are.") },
+            confirmButton = { TextButton(onClick = { removing = null; onRemove(w.uri) }) { Text("Remove") } },
+            dismissButton = { TextButton(onClick = { removing = null }) { Text("Cancel") } },
+        )
     }
 }
